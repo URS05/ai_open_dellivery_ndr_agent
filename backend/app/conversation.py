@@ -11,6 +11,7 @@ from app.assistant import enrich
 from app.brands import policy
 from app.config import get_settings
 from app.db import Case, Event, Message, Operation, OptOut, now
+from app.domain import ANSWERED, WAITING, Status
 from app.language import Reading, affirms, read
 from app.security import digest
 from app.tms import TMS, TMSRejected, TMSUnavailable
@@ -113,7 +114,7 @@ def opted_out(db: Session, case: Case) -> bool:
 
 def opt_out(db: Session, tms: TMS, case: Case) -> str:
     db.add(OptOut(tenant=case.tenant, contact_hash=case.contact_hash))
-    case.status, case.outcome = "opted_out", "opt_out"
+    case.status, case.outcome = Status.OPTED_OUT, "opt_out"
     note(case, "opted_out")
     db.commit()
     try:
@@ -126,7 +127,7 @@ def opt_out(db: Session, tms: TMS, case: Case) -> str:
 def ask(case: Case, key: str, **draft) -> str:
     kept = {k: v for k, v in case.draft.items() if k not in ("pending", "asking")}
     case.draft = {**kept, **draft}
-    case.status = "awaiting_customer"
+    case.status = Status.AWAITING_CUSTOMER
     return say(case, key)
 
 
@@ -137,13 +138,13 @@ def next_question(case: Case) -> str:
 def propose(case: Case, kind: str, body: dict) -> str:
     if kind not in policy(case.brand).actions:
         case.draft = {k: v for k, v in case.draft.items() if k != "pending"}
-        case.status = "human_review"
+        case.status = Status.HUMAN_REVIEW
         note(case, "handed_to_desk")
         return say(case, "handoff")
     if case.draft.get("pending") != {"kind": kind, "body": body}:
         note(case, f"proposed_{kind}")
     case.draft = {**case.draft, "pending": {"kind": kind, "body": body}}
-    case.status = "awaiting_confirmation"
+    case.status = Status.AWAITING_CONFIRMATION
     return confirmation(case, kind, body)
 
 
@@ -172,17 +173,17 @@ def confirm(db: Session, tms: TMS, case: Case, today: date) -> str:
     except (TMSRejected, TMSUnavailable) as error:
         state = "rejected" if isinstance(error, TMSRejected) else "unknown"
         case.draft = {**case.draft, "change": {**pending, "state": state}}
-        case.status = "human_review"
+        case.status = Status.HUMAN_REVIEW
         note(case, f"{state}_{kind}")
         return say(case, "unavailable")
     case.draft = {**case.draft, "change": {**pending, "state": "written"}}
-    case.status, case.outcome = "resolved", OUTCOMES[kind]
+    case.status, case.outcome = Status.RESOLVED, OUTCOMES[kind]
     note(case, f"written_{kind}")
     values = body if kind == "reattempt" else {}
     if kind == "payment-mode":
         link = shipment.get("payment_link")
         if not link:
-            case.status = "human_review"
+            case.status = Status.HUMAN_REVIEW
             return say(case, "unavailable")
         values = {"link": link}
     return say(case, DONE[kind], **values)
@@ -230,9 +231,9 @@ def collect_schedule(case: Case, reading: Reading, today: date) -> str | None:
 
 
 def current_question(case: Case) -> str:
-    if case.status in ("resolved", "closed"):
+    if case.status in ANSWERED:
         return say(case, "already_done")
-    if case.status == "human_review":
+    if case.status == Status.HUMAN_REVIEW:
         return say(case, "handoff")
     if pending := case.draft.get("pending"):
         return propose(case, pending["kind"], pending["body"])
@@ -248,7 +249,7 @@ def pick_language(case: Case, language: str) -> None:
 
 def set_language(db: Session, case: Case, language: str) -> None:
     pick_language(case, language)
-    if case.status != "human_takeover" and not opted_out(db, case):
+    if case.status != Status.HUMAN_TAKEOVER and not opted_out(db, case):
         question = current_question(case)
         if not case.messages or case.messages[-1].text != question:
             record(case, "outbound", question)
@@ -259,7 +260,7 @@ def clarify(case: Case) -> str:
     unclear = case.draft.get("unclear", 0) + 1
     case.draft = {**case.draft, "unclear": unclear}
     if unclear >= MAX_UNCLEAR:
-        case.status = "human_review"
+        case.status = Status.HUMAN_REVIEW
         note(case, "handed_to_desk")
         return say(case, "handoff")
     return say(case, "clarify")
@@ -273,17 +274,17 @@ def decide(
         return None
     if "stop" in intents:
         return opt_out(db, tms, case)
-    if case.status == "human_takeover":
+    if case.status == Status.HUMAN_TAKEOVER:
         return None
     if reading.wants and not (intents or reading.day or reading.slot):
         return current_question(case)
-    if case.status in ("resolved", "closed"):
+    if case.status in ANSWERED:
         return say(case, "already_done")
     if "abuse" in intents:
-        case.status, case.outcome = "closed", "close_politely"
+        case.status, case.outcome = Status.CLOSED, "close_politely"
         note(case, "closed_politely")
         return say(case, "closing")
-    if case.status == "human_review":
+    if case.status == Status.HUMAN_REVIEW:
         return say(case, "handoff")
     if "discount" in intents:
         case.outcome = "no_promise"
@@ -305,7 +306,7 @@ def decide(
         if pending["kind"] == "rto":
             return next_question(case)
         case.draft = {"city": case.draft["city"]}
-        case.status = "awaiting_customer"
+        case.status = Status.AWAITING_CUSTOMER
         return clarify(case)
     if not pending and "yes" in intents:
         return next_question(case)
@@ -318,7 +319,7 @@ def decide(
 def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None = None) -> list[str]:
     today = today or today_ist()
     reading = read(text, today)
-    if case.status in ("awaiting_customer", "awaiting_confirmation") and not opted_out(db, case):
+    if case.status in WAITING and not opted_out(db, case):
         asking = bool(case.draft.get("asking"))
         reading = enrich(reading, text, case.reason_code, today, asking)
     case.reminded_at = None
@@ -332,7 +333,7 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
     try:
         reply = decide(db, tms, case, text, reading, today)
     except TMSUnavailable:
-        case.status = "human_review"
+        case.status = Status.HUMAN_REVIEW
         reply = say(case, "unavailable")
     if reply:
         record(case, "outbound", reply)

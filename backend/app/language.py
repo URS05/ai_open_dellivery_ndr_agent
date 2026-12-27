@@ -3,8 +3,6 @@ import unicodedata
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-SLOTS = ("morning", "afternoon", "evening")
-
 
 def pattern(*words: str) -> re.Pattern:
     return re.compile("|".join(rf"(?<![a-z]){w}(?![a-z])" if w.isascii() else w for w in words))

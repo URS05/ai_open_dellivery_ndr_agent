@@ -32,3 +32,15 @@ The reader only proposes. Rules validate the proposal, the customer confirms it,
 2. The write is sent with that key as `Idempotency-Key`.
 3. After a timeout or server error the shipment is read. If the change is there, nothing is resent.
 4. Otherwise the same key is retried. If the outcome is still unknown, a person takes over.
+
+## Frontend layout
+
+| Folder | Holds |
+|---|---|
+| `api` | Types, the fetch client and every endpoint |
+| `domain` | Labels, formatting and pure functions such as merging messages with history |
+| `hooks` | Polling and the hash route |
+| `components` | Shared pieces and shadcn/ui |
+| `features` | One folder per screen |
+
+`app/domain.py` holds the case states, lanes and shared types for the backend.

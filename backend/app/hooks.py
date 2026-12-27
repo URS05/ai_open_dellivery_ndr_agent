@@ -11,10 +11,11 @@ from app import channels
 from app.api import Db, MakeTMS
 from app.config import get_settings
 from app.db import Case, Message
+from app.domain import FINISHED
 from app.locking import answer
 from app.tms import TMSError
 from app.users import throttle
-from app.worker import FINISHED, adopt, deliver_case
+from app.worker import adopt, deliver_case
 
 router = APIRouter(prefix="/api")
 

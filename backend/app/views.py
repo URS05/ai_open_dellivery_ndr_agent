@@ -4,7 +4,8 @@ from pydantic import BaseModel
 
 from app.brands import policy
 from app.conversation import REPLIES, opted_out
-from app.db import BOOKED, Case, User
+from app.db import Case, Message, User
+from app.domain import Status, lane_of
 from app.security import issue
 from app.users import RANK
 
@@ -33,6 +34,8 @@ class Summary(BaseModel):
     lane: str
     opened_at: datetime
     assignee: str | None
+    preview: str
+    last_at: datetime
 
 
 class Detail(Summary):
@@ -51,20 +54,14 @@ class ChatView(BaseModel):
     suggestions: list[str]
 
 
-def lane(case: Case) -> str:
-    if case.status in ("human_review", "human_takeover"):
-        return "needs_you"
-    if case.status.startswith("awaiting"):
-        return "talking"
-    return "booked" if case.outcome in BOOKED else "closed"
-
-
 def messages(case: Case) -> list[MessageView]:
     return [MessageView(direction=m.direction, text=m.text, at=m.created_at) for m in case.messages]
 
 
-def summary(case: Case) -> Summary:
+def summary(case: Case, last: Message | None) -> Summary:
     return Summary(
+        preview=last.text if last else "",
+        last_at=last.created_at if last else case.created_at,
         id=case.id,
         awb_tail=case.awb[-4:],
         brand=case.brand,
@@ -73,7 +70,7 @@ def summary(case: Case) -> Summary:
         language=case.language,
         status=case.status,
         outcome=case.outcome,
-        lane=lane(case),
+        lane=lane_of(case.status, case.outcome),
         opened_at=case.created_at,
         assignee=case.assignee,
     )
@@ -93,7 +90,7 @@ def at_least_supervisor(user: User) -> bool:
 
 def detail(case: Case, user: User) -> Detail:
     return Detail(
-        **summary(case).model_dump(),
+        **summary(case, case.messages[-1] if case.messages else None).model_dump(),
         messages=messages(case),
         change=change(case),
         timeline=[EventView(kind=e.kind, actor=e.actor, at=e.at) for e in case.events],
@@ -102,9 +99,9 @@ def detail(case: Case, user: User) -> Detail:
 
 
 def suggestions(case: Case) -> str | None:
-    if case.status == "awaiting_confirmation":
+    if case.status == Status.AWAITING_CONFIRMATION:
         return "confirm"
-    if case.status != "awaiting_customer" or case.draft.get("asking"):
+    if case.status != Status.AWAITING_CUSTOMER or case.draft.get("asking"):
         return None
     return {"ADDRESS_ISSUE": None, "COD_NOT_READY": "cod"}.get(case.reason_code, "schedule")
 

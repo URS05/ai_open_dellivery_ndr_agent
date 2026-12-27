@@ -23,6 +23,7 @@ from sqlalchemy.orm import (
 from sqlalchemy.types import TypeDecorator
 
 from app.config import get_settings
+from app.domain import Status
 from app.security import Encrypted, digest
 from app.tms import RateLimiter
 
@@ -36,9 +37,6 @@ class UTCDateTime(TypeDecorator):
 
     def process_result_value(self, value, dialect):
         return value and value.replace(tzinfo=value.tzinfo or UTC)
-
-
-BOOKED = ("reattempt", "address_update", "prepaid")
 
 
 def now() -> datetime:
@@ -64,7 +62,7 @@ class Case(Base):
     tms_api_key: Mapped[str] = mapped_column(Encrypted)
     language: Mapped[str] = mapped_column(String(8), default="en")
     language_locked: Mapped[bool] = mapped_column(default=False)
-    status: Mapped[str] = mapped_column(String(24), default="awaiting_customer", index=True)
+    status: Mapped[str] = mapped_column(String(24), default=Status.AWAITING_CUSTOMER, index=True)
     outcome: Mapped[str | None] = mapped_column(String(24))
     draft: Mapped[dict] = mapped_column(Encrypted, default=dict)
     busy_until: Mapped[datetime | None] = mapped_column(UTCDateTime)

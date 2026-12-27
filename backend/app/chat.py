@@ -1,4 +1,4 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -8,6 +8,7 @@ from app.api import Db, Inbound, MakeTMS
 from app.config import get_settings
 from app.conversation import set_language
 from app.db import Case
+from app.domain import Language
 from app.locking import answer, locked
 from app.security import read_token
 from app.users import throttle
@@ -15,8 +16,8 @@ from app.users import throttle
 router = APIRouter(prefix="/api/chat")
 
 
-class Language(BaseModel):
-    language: Literal["en", "hinglish", "hi", "ta"]
+class Choice(BaseModel):
+    language: Language
 
 
 def linked_case(token: str) -> str:
@@ -44,7 +45,7 @@ def send(case_id: CaseId, body: Inbound, db: Db, make_tms: MakeTMS) -> views.Cha
 
 
 @router.post("/{token}/language")
-def language(case_id: CaseId, body: Language, db: Db) -> views.ChatView:
+def language(case_id: CaseId, body: Choice, db: Db) -> views.ChatView:
     throttle(f"chat:{case_id}", get_settings().chat_messages_per_minute)
     with locked(db, case_id) as case:
         set_language(db, case, body.language)

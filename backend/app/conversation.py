@@ -3,16 +3,18 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
-from app.db import Case, Message, Operation, OptOut
+from app.assistant import enrich
+from app.db import Case, Message, Operation, OptOut, now
 from app.language import Reading, read
 from app.tms import TMS, TMSRejected, TMSUnavailable
 
 REPLIES = json.loads((Path(__file__).parent / "replies.json").read_text())
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_UNCLEAR = 3
+TURN_LEASE = timedelta(minutes=5)
 ADDRESS_FIELDS = ("line1", "landmark", "pincode")
 OUTCOMES = {
     "reattempt": "reattempt",
@@ -43,6 +45,22 @@ def say(case: Case, key: str, **values) -> str:
     if "date" in values:
         values["date"] = date.fromisoformat(values["date"]).strftime("%d-%m-%Y")
     return replies[key].format(**values)
+
+
+def claim(db: Session, case_id: str) -> Case | None:
+    claimed = db.execute(
+        update(Case)
+        .where(Case.id == case_id, or_(Case.busy_until.is_(None), Case.busy_until < now()))
+        .values(busy_until=now() + TURN_LEASE)
+        .execution_options(synchronize_session=False)
+    )
+    db.commit()
+    return db.get(Case, case_id, populate_existing=True) if claimed.rowcount else None
+
+
+def release(db: Session, case: Case) -> None:
+    case.busy_until = None
+    db.commit()
 
 
 def record(case: Case, direction: str, text: str) -> None:
@@ -228,6 +246,8 @@ def decide(
 def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None = None) -> list[str]:
     today = today or today_ist()
     reading = read(text, today)
+    if case.status in ("awaiting_customer", "awaiting_confirmation") and not opted_out(db, case):
+        reading = enrich(reading, text, case.reason_code, today)
     case.language = reading.language or case.language
     record(case, "inbound", text)
     db.commit()

@@ -3,9 +3,21 @@ from uuid import uuid4
 
 from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
+from sqlalchemy.types import TypeDecorator
 
 from app.config import get_settings
 from app.security import Encrypted
+
+
+class UTCDateTime(TypeDecorator):
+    impl = DateTime
+    cache_ok = True
+
+    def __init__(self):
+        super().__init__(timezone=True)
+
+    def process_result_value(self, value, dialect):
+        return value and value.replace(tzinfo=value.tzinfo or UTC)
 
 
 def now() -> datetime:
@@ -31,8 +43,9 @@ class Case(Base):
     status: Mapped[str] = mapped_column(String(24), default="awaiting_customer", index=True)
     outcome: Mapped[str | None] = mapped_column(String(24))
     draft: Mapped[dict] = mapped_column(Encrypted, default=dict)
-    busy_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    busy_until: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reminded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id")
 
@@ -44,7 +57,7 @@ class Message(Base):
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     direction: Mapped[str] = mapped_column(String(8))
     text: Mapped[str] = mapped_column(Encrypted)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class Operation(Base):
@@ -54,7 +67,7 @@ class Operation(Base):
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     kind: Mapped[str] = mapped_column(String(24))
     status: Mapped[str] = mapped_column(String(16), default="pending")
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class OptOut(Base):
@@ -62,13 +75,13 @@ class OptOut(Base):
 
     tenant: Mapped[str] = mapped_column(String(64), primary_key=True)
     contact_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 engine = create_engine(get_settings().database_url, pool_pre_ping=True)
-Session = sessionmaker(engine, expire_on_commit=False)
+Sessions = sessionmaker(engine, expire_on_commit=False)
 
 
 def get_db():
-    with Session() as db:
+    with Sessions() as db:
         yield db

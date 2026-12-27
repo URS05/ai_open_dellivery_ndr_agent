@@ -74,6 +74,8 @@ The full list against the brief is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.m
 
 Both return 404 unless `ENABLE_EVAL_API=true`.
 
+The product calls these TMS sandbox endpoints, with the key as a Bearer token and an `Idempotency-Key` on every write: `GET /v1/ndr`, `GET /v1/shipments/{awb}`, `POST /v1/shipments/{awb}/reattempt`, `/address`, `/payment-mode`, `/rto`, `/opt-out`, and `GET /v1/pincodes/{pincode}`. `POST /v1/webhooks` is used once by hand to register the webhook, and the product does not call `POST /v1/sandbox/ndr`.
+
 ```bash
 export APP_URL=https://your-domain
 
@@ -86,16 +88,70 @@ curl -s $APP_URL/api/eval/conversations/<conversation_id>/messages \
   -d '{"text": "tomorrow evening please"}'
 ```
 
-## AI usage in the product
+## AI usage log
 
-| Point | Detail |
+This log covers the AI used by the running product. It does not cover tools used while building it.
+
+### What it is used for
+
+Rules read every customer message first, in English, Hinglish, Hindi and Tamil. A language model is asked only when the rules find nothing, to work out what the customer meant. It never writes the replies: every message to a customer is a fixed template.
+
+### Models and APIs
+
+Tried in this order. If one fails or returns something invalid, the next is asked. A provider without a key is skipped.
+
+| Order | Provider | Model | Call |
+|---|---|---|---|
+| 1 | NVIDIA NIM | `qwen/qwen4-35b-a3b` | `POST https://integrate.api.nvidia.com/v1/chat/completions` |
+| 2 | Google Gemini | `gemini-3.1-flash-lite` | `POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` |
+| 3 | Google Gemini | `gemini-3.5-flash-lite` | Same as above |
+| 4 | Cloudflare Workers AI | `@cf/meta/llama-3.3-70b-instruct-fp8-fast` | `POST https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions` |
+
+The keys are `NVIDIA_API_KEY`, `GEMINI_API_KEY`, and `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID`. Model names can be changed in `.env`. The code is in `backend/app/assistant.py`.
+
+### How a call works
+
+```text
+customer message
+   |
+   v
+rules understood it? ------------- yes --> no model call
+   | no
+   v
+about an address? ---------------- yes --> no model call
+   | no
+   v
+remove long numbers
+   |
+   v
+send instructions + today's date + the one message   (6 second limit per provider)
+   |
+   v
+expect JSON: {"intent", "day_offset", "slot"}
+   |
+   v
+invalid or failed? --> next provider --> none left --> ask the customer again
+```
+
+`intent` is one of `schedule`, `refusal`, `prepaid`, `stop`, `abuse`, `discount` or `unclear`. NVIDIA and Cloudflare are called with temperature 0 and at most 512 output tokens. Gemini is asked for a JSON response.
+
+### What the answer can do
+
+| Model says | Result |
 |---|---|
-| When a model is called | Only when the rules find nothing in a message |
-| Order | NVIDIA `qwen/qwen4-35b-a3b`, then Gemini Flash-Lite, then Cloudflare `llama-3.3-70b` |
-| What it may do | Propose an intent, day and slot. It cannot confirm or write |
-| What is sent | The one message, with long numbers removed. Address messages are never sent. Names can remain |
-| What is recorded | A count of model reads per parcel and any provider failure. Prompts and replies are not stored |
-| Without any key | The product still works, on rules alone |
+| A day and slot, prepaid or refusal | The product proposes the change and asks the customer. Nothing is written until the customer says yes, and only the rules can read that yes |
+| Stop | The customer is opted out at once, with no confirmation |
+| Abuse | The conversation is closed politely |
+| Discount | The customer is told no offer can be made |
+
+### Privacy, cost and limits
+
+- Only the one message is sent, with runs of four or more digits removed. Names typed by the customer can remain.
+- Address cases and messages that look like addresses are never sent.
+- Prompts and replies are not stored. The product counts model reads per parcel, for cost reporting, and logs provider failures.
+- The keys used so far are free tiers, which may keep or learn from inputs. Use them with sample data only.
+- In a replay of the 300 supplied conversations, 4 messages needed a model.
+- With no keys at all, the product still works on rules alone.
 
 ## Optional connections
 
@@ -130,7 +186,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/TESTING.md](docs/TESTING.md).
 | `frontend/src` | Control tower, inbox, desk pages and customer chat |
 | `backend/migrations` | Database migrations |
 | `backend/tests` | Unit, integration and contract tests |
-| `docs` | Architecture and decisions |
+| `docs` | Decisions, requirements, testing and hosting |
 | `problem` | Client brief and supplied data |
 
-See [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [ACCESSIBILITY](ACCESSIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md).
+See [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [ACCESSIBILITY](ACCESSIBILITY.md), [architecture](ARCHITECTURE.md) and [decisions](docs/DECISIONS.md).

@@ -33,9 +33,11 @@ export function CaseView({ id, me }: { id: string; me: Person }) {
       </a>
       <PageTitle title={`Parcel ${data.awb_tail}`}>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={copyLink}>
-            {copied ? "Link copied" : "Copy customer chat link"}
-          </Button>
+          {data.chat_token && (
+            <Button variant="outline" onClick={copyLink}>
+              {copied ? "Link copied" : "Copy customer chat link"}
+            </Button>
+          )}
           {mine && (
             <Button variant="outline" onClick={() => act("close")}>
               Close case

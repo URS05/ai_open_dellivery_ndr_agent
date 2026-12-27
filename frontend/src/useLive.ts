@@ -3,18 +3,25 @@ import { ApiError, request } from "./api";
 
 export function useLive<T>(path: string, every = 3000) {
   const [data, setData] = useState<T>();
-  const [error, setError] = useState<ApiError>();
+  const [lost, setLost] = useState<ApiError>();
+  const [refused, setRefused] = useState<ApiError>();
 
-  const run = useCallback(async (work: () => Promise<T>) => {
-    try {
-      setData(await work());
-      setError(undefined);
-    } catch (failure) {
-      setError(failure instanceof ApiError ? failure : new ApiError(0));
-    }
-  }, []);
+  const load = useCallback(
+    async (work: () => Promise<T>, report: (error?: ApiError) => void) => {
+      try {
+        setData(await work());
+        report(undefined);
+        return true;
+      } catch (failure) {
+        report(failure instanceof ApiError ? failure : new ApiError(0));
+        return false;
+      }
+    },
+    [],
+  );
 
-  const refresh = useCallback(() => run(() => request<T>(path)), [path, run]);
+  const run = useCallback((work: () => Promise<T>) => load(work, setRefused), [load]);
+  const refresh = useCallback(() => load(() => request<T>(path), setLost), [path, load]);
 
   useEffect(() => {
     void refresh();
@@ -22,5 +29,5 @@ export function useLive<T>(path: string, every = 3000) {
     return () => clearInterval(timer);
   }, [refresh, every]);
 
-  return { data, error, refresh, run };
+  return { data, error: refused ?? lost, refresh, run };
 }

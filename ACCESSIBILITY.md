@@ -32,7 +32,7 @@ Charts are hidden from assistive technology. The same numbers are given as text:
 
 Each interface pull request must update this table.
 
-A browser test books a delivery, signs in and reaches the board filter using the keyboard alone. Other desk pages have not had a manual keyboard check.
+A browser test books a delivery, signs in and reaches the board filter, the insight periods and the team form using the keyboard alone. No person has done a manual keyboard check.
 
 ## Reporting a barrier
 

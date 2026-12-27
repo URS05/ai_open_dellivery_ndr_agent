@@ -16,7 +16,7 @@ Use **Security, then Report a vulnerability** on the GitHub repository. Do not o
 | Model privacy | Address conversations and messages with a pincode or landmark are never sent. Long digit runs are redacted |
 | Model authority | Output is schema checked and can never confirm a write |
 | Desk accounts | Named users with operator, supervisor and admin roles. Passwords hashed with scrypt. Signed sessions expire after `SESSION_HOURS`. Disabled users are refused at once |
-| Chat links | Signed and expire after `CHAT_LINK_DAYS` |
+| Chat links | Signed, expire after `CHAT_LINK_DAYS` and are shown only to supervisors and admins |
 | Rate limits | Five login attempts a minute per account and `CHAT_MESSAGES_PER_MINUTE` per chat |
 | Webhooks | The TMS webhook needs a secret path and only its AWB is trusted. Messaging replies need a valid provider signature and are processed once |
 | Desk actions | Supervisors only, after takeover, under the same rules as a customer yes |

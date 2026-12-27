@@ -16,7 +16,7 @@ from app.conversation import note, opted_out, record
 from app.db import BOOKED, WITHOUT_SECRETS, Case, Event, Message, User
 from app.locking import locked
 from app.users import Me, Role, at_least
-from app.worker import deliver_case
+from app.worker import FINISHED, deliver_case
 
 router = APIRouter(prefix="/api/ops", dependencies=[Depends(users.current_user)])
 BOARD_LIMIT = 500
@@ -93,10 +93,10 @@ def system(db: Db) -> analytics.Health:
 
 
 @router.get("/cases/{case_id}")
-def case_detail(case_id: str, db: Db) -> views.Detail:
+def case_detail(case_id: str, db: Db, user: Me) -> views.Detail:
     if not (case := db.get(Case, case_id)):
         raise HTTPException(404, "Conversation not found")
-    return views.detail(case)
+    return views.detail(case, user)
 
 
 class NewPerson(BaseModel):
@@ -124,7 +124,7 @@ def taken(case: Case, user: User) -> None:
 def saved(db: Session, case: Case, kind: str, user: User) -> views.Detail:
     note(case, kind, user.name)
     db.commit()
-    return views.detail(case)
+    return views.detail(case, user)
 
 
 @router.get("/me")
@@ -170,6 +170,8 @@ def takeover(case_id: str, db: Db, user: Me) -> views.Detail:
         owned(case, user)
         if opted_out(db, case):
             raise HTTPException(409, "This customer opted out")
+        if case.status in FINISHED:
+            case.draft = {**case.draft, "finished": case.status}
         case.status, case.assignee = "human_takeover", user.email
         return saved(db, case, "taken_over", user)
 
@@ -178,7 +180,8 @@ def takeover(case_id: str, db: Db, user: Me) -> views.Detail:
 def resume(case_id: str, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
         taken(case, user)
-        case.status = "awaiting_confirmation" if "pending" in case.draft else "awaiting_customer"
+        case.draft = {k: v for k, v in case.draft.items() if k not in ("pending", "asking")}
+        case.status = case.draft.pop("finished", "awaiting_customer")
         return saved(db, case, "handed_back", user)
 
 

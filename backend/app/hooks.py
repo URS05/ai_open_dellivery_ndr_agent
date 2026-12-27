@@ -10,9 +10,8 @@ from sqlalchemy.orm import Session
 from app import channels
 from app.api import Db, MakeTMS
 from app.config import get_settings
-from app.conversation import take_turn
 from app.db import Case, Message
-from app.locking import locked
+from app.locking import answer
 from app.tms import TMSError
 from app.users import throttle
 from app.worker import FINISHED, adopt, deliver_case
@@ -68,9 +67,10 @@ def inbound(
     case_id = latest_case(db, fields.get("From", ""))
     seen = db.scalar(select(Message.id).where(Message.external_id == sid))
     if case_id and text and not seen:
-        with locked(db, case_id) as case:
-            take_turn(db, make_tms(case.tms_api_key), case, text)
-            next(m for m in reversed(case.messages) if m.direction == "inbound").external_id = sid
-            db.commit()
-            deliver_case(db, case)
+        answer(db, make_tms, case_id, text, wait=10)
+        case = db.get_one(Case, case_id, populate_existing=True)
+        db.refresh(case, ["messages"])
+        next(m for m in reversed(case.messages) if m.direction == "inbound").external_id = sid
+        db.commit()
+        deliver_case(db, case)
     return Response("<Response/>", media_type="application/xml")

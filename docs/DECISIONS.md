@@ -24,6 +24,12 @@
 - Calls are off unless the operator and the brand both allow it, happen once, and only between 9 am and 9 pm IST.
 - A/B openings differ only by an example reply. Address cases are left out because the example does not fit.
 
+## Confirmation and STOP
+
+- A write needs a reply made only of yes words, to the confirmation question that was just asked. Anything else asks again.
+- STOP is recorded even while another turn holds the case.
+- One TMS operation gives up after about 20 seconds of TMS time, plus any wait for the shared call budget.
+
 ## Not built yet
 
 - Board paging beyond 500 parcels

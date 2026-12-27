@@ -7,7 +7,9 @@ import httpx
 from app.config import get_settings
 
 ATTEMPTS = 4
+BUDGET_SECONDS = 20
 sleep = time.sleep
+clock = time.monotonic
 
 
 class TMSError(Exception):
@@ -42,13 +44,24 @@ class RateLimiter:
     def allow(self, key: str, limit: int) -> bool:
         return not self.delay(key, limit)
 
-    def wait(self, key: str, limit: int) -> None:
+    def wait(self, key: str, limit: int) -> float:
+        waited = 0.0
         while pause := self.delay(key, limit):
             sleep(pause)
+            waited += pause
+        return waited
+
+
+class Deadline:
+    def __init__(self):
+        self.at = clock() + BUDGET_SECONDS
+
+    def passed(self) -> bool:
+        return clock() >= self.at
 
 
 limiter = RateLimiter()
-http = httpx.Client(timeout=15)
+http = httpx.Client(timeout=8)
 
 WRITES = {
     "reattempt": lambda ship, body: (
@@ -66,8 +79,8 @@ class TMS:
         self.api_key = api_key
         self.client = client or http
 
-    def _send(self, method: str, path: str, **kwargs) -> httpx.Response | None:
-        limiter.wait(self.api_key, get_settings().tms_requests_per_minute)
+    def _send(self, method: str, path: str, deadline: Deadline, **kwargs) -> httpx.Response | None:
+        deadline.at += limiter.wait(self.api_key, get_settings().tms_requests_per_minute)
         try:
             headers = {"Authorization": f"Bearer {self.api_key}", **kwargs.pop("headers", {})}
             url = get_settings().tms_base_url + path
@@ -89,12 +102,15 @@ class TMS:
         retry_after = response.headers.get("Retry-After", "") if response is not None else ""
         sleep(int(retry_after) if retry_after.isdigit() else 0.5 * 2**attempt)
 
-    def get(self, path: str, **params) -> dict:
+    def get(self, path: str, deadline: Deadline | None = None, **params) -> dict:
+        deadline = deadline or Deadline()
         for attempt in range(ATTEMPTS):
-            response = self._send("GET", path, params=params or None)
+            response = self._send("GET", path, deadline, params=params or None)
             data = self._parse(response)
             if data is not None:
                 return data
+            if deadline.passed():
+                break
             self._backoff(response, attempt)
         raise TMSUnavailable("TMS read failed")
 
@@ -104,8 +120,8 @@ class TMS:
     def open_deliveries(self, page: int) -> dict:
         return self.get("/v1/ndr", status="open", page=page, per_page=50)
 
-    def shipment(self, awb: str) -> dict:
-        return self.get(f"/v1/shipments/{awb}")
+    def shipment(self, awb: str, deadline: Deadline | None = None) -> dict:
+        return self.get(f"/v1/shipments/{awb}", deadline)
 
     def serviceable(self, pincode: str) -> bool:
         try:
@@ -115,13 +131,14 @@ class TMS:
         return bool(data.get("valid") and data.get("serviceable"))
 
     def write(self, kind: str, awb: str, body: dict, key: str, resume: bool = False) -> dict:
-        applied = WRITES[kind]
-        if resume and applied(ship := self.shipment(awb), body):
+        applied, deadline = WRITES[kind], Deadline()
+        if resume and applied(ship := self.shipment(awb, deadline), body):
             return ship
         for attempt in range(ATTEMPTS):
             response = self._send(
                 "POST",
                 f"/v1/shipments/{awb}/{kind}",
+                deadline,
                 json=body,
                 headers={"Idempotency-Key": key},
             )
@@ -130,7 +147,9 @@ class TMS:
                 return data
             self._backoff(response, attempt)
             if response is None or response.status_code != 429:
-                ship = self.shipment(awb)
+                ship = self.shipment(awb, deadline)
                 if applied(ship, body):
                     return ship
+            if deadline.passed():
+                break
         raise TMSUnavailable("TMS write outcome unknown")

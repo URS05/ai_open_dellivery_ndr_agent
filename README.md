@@ -13,6 +13,8 @@ docker compose up --build
 
 API documentation is at http://localhost:8000/docs.
 
+Optional settings in `.env`: `GEMINI_API_KEY` lets Gemini read messages the rules cannot, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
+
 ## Try a conversation
 
 Create a sandbox key with `POST /v1/sandbox/tenants` on the TMS, pick an AWB from `GET /v1/ndr`, then:

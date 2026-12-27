@@ -1,19 +1,15 @@
-from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.conversation import open_case, opted_out, take_turn
-from app.db import Case, get_db, now
+from app.conversation import claim, open_case, opted_out, release, take_turn
+from app.db import Case, get_db
 from app.security import digest
 from app.tms import TMS, TMSRejected, TMSUnavailable
-
-TURN_LEASE = timedelta(minutes=5)
 
 
 def require_eval_api() -> None:
@@ -89,21 +85,14 @@ def message(
     db: Db,
     make_tms: MakeTMS,
 ):
-    claimed = db.execute(
-        update(Case)
-        .where(Case.id == conversation_id, or_(Case.busy_until.is_(None), Case.busy_until < now()))
-        .values(busy_until=now() + TURN_LEASE)
-    )
-    db.commit()
-    case = db.get(Case, conversation_id)
+    case = claim(db, conversation_id)
     if not case:
+        if db.get(Case, conversation_id):
+            raise HTTPException(409, "A message is already being processed")
         raise HTTPException(404, "Conversation not found")
-    if not claimed.rowcount:
-        raise HTTPException(409, "A message is already being processed")
     try:
         replies = take_turn(db, make_tms(case.tms_api_key), case, body.text)
     finally:
         db.rollback()
-        case.busy_until = None
-        db.commit()
+        release(db, case)
     return Turn(messages=texts(replies))

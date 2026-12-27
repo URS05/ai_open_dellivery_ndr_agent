@@ -5,6 +5,8 @@ os.environ.update(
     DATABASE_URL="sqlite://",
     ENABLE_EVAL_API="true",
     TMS_REQUESTS_PER_MINUTE="100000",
+    GEMINI_API_KEY="",
+    TMS_API_KEY="",
 )
 
 import json
@@ -66,9 +68,16 @@ class Sandbox:
         path = request.url.path.split("/")
         if request.method == "GET":
             if path[2] == "ndr":
-                awb = request.url.params["awb"]
-                rows = [self.event(awb)] if awb in self.shipments else []
-                return httpx.Response(200, json={"data": rows})
+                params = request.url.params
+                awbs = list(self.shipments)
+                if "awb" in params:
+                    awbs = [a for a in awbs if a == params["awb"]]
+                page, size = int(params.get("page", 1)), 2
+                rows = [self.event(a) for a in awbs[(page - 1) * size : page * size]]
+                more = page * size < len(awbs)
+                return httpx.Response(
+                    200, json={"data": rows, "next_page": page + 1 if more else None}
+                )
             if path[2] == "pincodes":
                 return httpx.Response(200, json={"valid": True, "serviceable": path[3] != "999999"})
             return httpx.Response(200, json=self.shipments[path[3]])

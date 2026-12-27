@@ -12,10 +12,18 @@ services:
   api:
     build: backend
     env_file: .env
-    environment:
+    environment: &database
       DATABASE_URL: postgresql+psycopg://ndr:ndr@db:5432/ndr
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
       db:
         condition: service_healthy
+  worker:
+    build: backend
+    env_file: .env
+    environment: *database
+    command: [".venv/bin/python", "-m", "app.worker"]
+    depends_on:
+      api:
+        condition: service_started

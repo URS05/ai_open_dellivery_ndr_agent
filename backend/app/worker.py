@@ -20,12 +20,10 @@ from app.conversation import (
     run_operation,
     say,
 )
-from app.db import BOOKED, Case, Checkpoint, Message, Operation, Sessions, SharedLimiter, now
+from app.db import Case, Checkpoint, Message, Operation, Sessions, SharedLimiter, now
+from app.domain import BOOKED, FINISHED, WAITING, Status
 from app.security import digest
 from app.tms import TMS, TMSError
-
-WAITING = ("awaiting_customer", "awaiting_confirmation")
-FINISHED = ("resolved", "closed", "opted_out")
 
 DELIVERY_CHECKS = 20
 CALLING_HOURS = range(9, 21)
@@ -49,7 +47,7 @@ def call(case: Case, at: datetime) -> None:
 def nudge(db: Session, case: Case, at: datetime) -> None:
     settings = get_settings()
     if opted_out(db, case):
-        case.status = "opted_out"
+        case.status = Status.OPTED_OUT
         return
     if not case.messages or case.messages[-1].direction != "outbound":
         return
@@ -59,7 +57,7 @@ def nudge(db: Session, case: Case, at: datetime) -> None:
         return
     if case.reminded_at:
         call(case, at)
-        case.status, case.outcome = "human_review", "no_reply"
+        case.status, case.outcome = Status.HUMAN_REVIEW, "no_reply"
         note(case, "handed_to_desk")
         return
     record(case, "outbound", say(case, "reminder"))
@@ -121,7 +119,9 @@ def retry_opt_outs(db: Session, make_tms=TMS) -> None:
 def check_deliveries(db: Session, make_tms=TMS) -> None:
     booked = (
         select(Case)
-        .where(Case.status == "resolved", Case.outcome.in_(BOOKED), Case.delivered_at.is_(None))
+        .where(
+            Case.status == Status.RESOLVED, Case.outcome.in_(BOOKED), Case.delivered_at.is_(None)
+        )
         .order_by(func.random())
         .limit(DELIVERY_CHECKS)
     )

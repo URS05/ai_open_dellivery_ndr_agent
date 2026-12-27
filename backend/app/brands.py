@@ -1,14 +1,12 @@
 import json
 import re
 from pathlib import Path
-from typing import Literal, get_args
+from typing import get_args
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.config import get_settings
-
-Language = Literal["en", "hinglish", "hi", "ta"]
-Action = Literal["reattempt", "address", "payment-mode", "rto"]
+from app.domain import Action, Language
 
 PROMISES = re.compile(
     r"discount|refund|free|cashback|offer|muft|छूट|रिफंड|मुफ्त|தள்ளுபடி|இலவச|[{}]", re.IGNORECASE

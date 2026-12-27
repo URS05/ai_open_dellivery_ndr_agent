@@ -10,6 +10,7 @@ import httpx
 from pydantic import BaseModel, Field, SecretStr
 
 from app.config import get_settings
+from app.domain import Slot
 from app.language import Reading
 
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
@@ -35,7 +36,7 @@ log = logging.getLogger(__name__)
 class Answer(BaseModel):
     intent: Literal["schedule", "refusal", "prepaid", "stop", "abuse", "discount", "unclear"]
     day_offset: int | None = Field(default=None, ge=0, le=14)
-    slot: Literal["morning", "afternoon", "evening"] | None = None
+    slot: Slot | None = None
 
 
 def redact(text: str) -> str:

@@ -1,14 +1,14 @@
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.db import User, get_db
+from app.domain import Role
 from app.security import hash_password, password_matches, read_token
 from app.tms import RateLimiter
 
-Role = Literal["operator", "supervisor", "admin"]
 RANK = {"operator": 0, "supervisor": 1, "admin": 2}
 LOGINS_PER_MINUTE = 5
 UNKNOWN_HASH = hash_password("no-such-user")

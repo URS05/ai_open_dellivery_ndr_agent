@@ -1,10 +1,9 @@
 from datetime import UTC, date, datetime, timedelta
 from statistics import median
-from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import exists, func, or_, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from app import analytics, conversation, users, views
@@ -13,23 +12,40 @@ from app.auth import Person, person
 from app.brands import policy
 from app.config import get_settings
 from app.conversation import note, opted_out, record
-from app.db import BOOKED, WITHOUT_SECRETS, Case, Event, Message, User
+from app.db import WITHOUT_SECRETS, Case, Event, Message, User
+from app.domain import (
+    BOOKED,
+    BOOKING_EVENTS,
+    CLOSING_EVENTS,
+    DESK,
+    FINISHED,
+    Action,
+    Role,
+    Slot,
+    Status,
+)
 from app.locking import locked
-from app.users import Me, Role, at_least
-from app.worker import FINISHED, deliver_case
+from app.users import Me, at_least
+from app.worker import deliver_case
 
 router = APIRouter(prefix="/api/ops", dependencies=[Depends(users.current_user)])
 BOARD_LIMIT = 500
 REACH_TARGET = timedelta(minutes=30)
-ENDINGS = ("opted_out", "closed_politely", "closed_by_desk")
-NEEDS_DESK = Case.status.in_(("human_review", "human_takeover"))
+NEEDS_DESK = Case.status.in_(DESK)
+
+
+def latest_messages(db: Session, case_ids: list[str]) -> dict[str, Message]:
+    newest = select(func.max(Message.id)).where(Message.case_id.in_(case_ids))
+    rows = db.scalars(select(Message).where(Message.id.in_(newest.group_by(Message.case_id))))
+    return {message.case_id: message for message in rows}
 
 
 @router.get("/cases")
 def cases(db: Db) -> list[views.Summary]:
     query = select(Case).options(*WITHOUT_SECRETS).order_by(NEEDS_DESK.desc(), Case.created_at)
-    rows = db.scalars(query.limit(BOARD_LIMIT))
-    return [views.summary(case) for case in rows]
+    rows = db.scalars(query.limit(BOARD_LIMIT)).all()
+    last = latest_messages(db, [case.id for case in rows])
+    return [views.summary(case, last.get(case.id)) for case in rows]
 
 
 def count(db: Session, *where) -> int:
@@ -49,7 +65,7 @@ def reached_in_time(db: Session) -> int:
 
 
 def median_resolve_minutes(db: Session) -> int | None:
-    ended = or_(Event.kind.startswith("written_"), Event.kind.in_(ENDINGS))
+    ended = Event.kind.in_(BOOKING_EVENTS + CLOSING_EVENTS)
     first = (
         select(Case.created_at, func.min(Event.at))
         .join(Event, Event.case_id == Case.id)
@@ -63,7 +79,7 @@ def median_resolve_minutes(db: Session) -> int | None:
 @router.get("/metrics")
 def metrics(db: Db) -> dict[str, int | float | None]:
     replied = exists().where(Message.case_id == Case.id, Message.direction == "inbound")
-    booked = count(db, Case.status == "resolved", Case.outcome.in_(BOOKED))
+    booked = count(db, Case.status == Status.RESOLVED, Case.outcome.in_(BOOKED))
     settings = get_settings()
     reads = db.scalar(select(func.sum(Case.model_reads))) or 0
     sent = db.scalar(select(func.count()).where(Message.direction == "outbound")) or 0
@@ -117,7 +133,7 @@ def owned(case: Case, user: User) -> None:
 
 def taken(case: Case, user: User) -> None:
     owned(case, user)
-    if case.status != "human_takeover":
+    if case.status != Status.HUMAN_TAKEOVER:
         raise HTTPException(409, "Take over the conversation first")
 
 
@@ -181,7 +197,7 @@ def resume(case_id: str, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
         taken(case, user)
         case.draft = {k: v for k, v in case.draft.items() if k not in ("pending", "asking")}
-        case.status = case.draft.pop("finished", "awaiting_customer")
+        case.status = case.draft.pop("finished", Status.AWAITING_CUSTOMER)
         return saved(db, case, "handed_back", user)
 
 
@@ -200,20 +216,20 @@ def reply(case_id: str, body: Inbound, db: Db, user: Me) -> views.Detail:
 def close(case_id: str, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
         taken(case, user)
-        case.status, case.outcome = "closed", "closed_by_desk"
+        case.status, case.outcome = Status.CLOSED, "closed_by_desk"
         return saved(db, case, "closed_by_desk", user)
 
 
-class Action(BaseModel):
-    kind: Literal["reattempt", "address", "payment-mode", "rto"]
+class DeskAction(BaseModel):
+    kind: Action
     day: date | None = Field(None, alias="date")
-    slot: Literal["morning", "afternoon", "evening"] | None = None
+    slot: Slot | None = None
     line1: str | None = Field(None, min_length=3, max_length=200)
     landmark: str | None = Field(None, min_length=2, max_length=100)
     pincode: str | None = Field(None, pattern=r"^[1-9]\d{5}$")
 
 
-def action_body(tms, case: Case, action: Action) -> dict:
+def action_body(tms, case: Case, action: DeskAction) -> dict:
     if action.kind not in policy(case.brand).actions:
         raise HTTPException(422, "This brand does not allow that action")
     if action.kind == "reattempt":
@@ -232,7 +248,7 @@ def action_body(tms, case: Case, action: Action) -> dict:
 
 
 @router.post("/cases/{case_id}/action", dependencies=[at_least("supervisor")])
-def act(case_id: str, action: Action, db: Db, user: Me, make_tms: MakeTMS) -> views.Detail:
+def act(case_id: str, action: DeskAction, db: Db, user: Me, make_tms: MakeTMS) -> views.Detail:
     with locked(db, case_id) as case:
         taken(case, user)
         if opted_out(db, case):

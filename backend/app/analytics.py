@@ -8,10 +8,8 @@ from sqlalchemy.orm import Session
 from app import channels
 from app.assistant import providers
 from app.conversation import IST
-from app.db import BOOKED, WITHOUT_SECRETS, Case, Event, Message, Operation
-
-CLOSED = ("written_rto", "closed_politely", "closed_by_desk", "opted_out")
-BOOKINGS = ("written_reattempt", "written_address", "written_payment-mode")
+from app.db import WITHOUT_SECRETS, Case, Event, Message, Operation
+from app.domain import BOOKING_EVENTS, CLOSING_EVENTS, is_booked
 
 
 class Group(BaseModel):
@@ -45,12 +43,8 @@ class Health(BaseModel):
     last_case_at: datetime | None
 
 
-def is_booked(case: Case) -> bool:
-    return case.status == "resolved" and case.outcome in BOOKED
-
-
 def grouped(cases: list[Case], field: str) -> list[Group]:
-    values = [(getattr(case, field), is_booked(case)) for case in cases]
+    values = [(getattr(case, field), is_booked(case.status, case.outcome)) for case in cases]
     totals = Counter(name for name, _ in values if name)
     booked = Counter(name for name, done in values if name and done)
     return [Group(name=n, total=t, booked=booked[n]) for n, t in totals.most_common()]
@@ -63,20 +57,22 @@ def report(db: Session, days: int, at: datetime) -> Report:
     cases = list(db.scalars(recent))
     replied = set(db.scalars(select(Message.case_id).where(Message.direction == "inbound")))
     events = db.execute(
-        select(Event.kind, Event.at).where(Event.at >= start, Event.kind.in_(BOOKINGS + CLOSED))
+        select(Event.kind, Event.at).where(
+            Event.at >= start, Event.kind.in_(BOOKING_EVENTS + CLOSING_EVENTS)
+        )
     ).all()
 
     def tally(moments) -> Counter:
         return Counter(moment.astimezone(IST).date() for moment in moments)
 
     opened = tally(case.created_at for case in cases)
-    booked = tally(moment for kind, moment in events if kind in BOOKINGS)
-    closed = tally(moment for kind, moment in events if kind in CLOSED)
+    booked = tally(moment for kind, moment in events if kind in BOOKING_EVENTS)
+    closed = tally(moment for kind, moment in events if kind in CLOSING_EVENTS)
     return Report(
         funnel={
             "opened": len(cases),
             "replied": sum(case.id in replied for case in cases),
-            "booked": sum(map(is_booked, cases)),
+            "booked": sum(is_booked(case.status, case.outcome) for case in cases),
             "delivered": sum(bool(case.delivered_at) for case in cases),
         },
         daily=[

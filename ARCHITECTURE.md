@@ -147,7 +147,7 @@ TMS calls made, all under `/v1`: `ndr`, `shipments/{awb}`, `shipments/{awb}/reat
 | Call budget in the database | API and worker share one limit | A database write per TMS call |
 | Desk lists the newest 500 parcels | Fast screens | Older parcels are not listed |
 
-Reasons and when to revisit them are in [DECISIONS.md](DECISIONS.md).
+Reasons and when to revisit them are in [DECISIONS.md](docs/DECISIONS.md).
 
 ## Code layout
 

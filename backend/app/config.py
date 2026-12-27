@@ -16,7 +16,12 @@ class Settings(BaseSettings):
     web_dir: str = "web"
     tms_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
-    gemini_model: str = "gemini-3.5-flash-lite"
+    gemini_models: str = "gemini-3.1-flash-lite,gemini-3.5-flash-lite"
+    nvidia_api_key: SecretStr | None = None
+    nvidia_model: str = "qwen/qwen4-35b-a3b"
+    cloudflare_api_token: SecretStr | None = None
+    cloudflare_account_id: str = ""
+    cloudflare_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     reminder_minutes: int = 60
     handoff_minutes: int = 120
     poll_seconds: int = 120

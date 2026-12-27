@@ -19,7 +19,7 @@ flowchart LR
 | `api.py` | Evaluator contract and one turn at a time per conversation |
 | `conversation.py` | Decides the reply and the permitted action |
 | `language.py` | Reads language, intent, date, slot and address from a message |
-| `assistant.py` | Optional Gemini reading for messages the rules cannot parse |
+| `assistant.py` | Optional model reading with fallback, for messages the rules cannot parse |
 | `worker.py` | Polling, one reminder, desk handover and opt out retries |
 | `tms.py` | Rate limit, retries, idempotency and reconciliation |
 | `db.py`, `security.py` | Persistence, encryption and hashing |

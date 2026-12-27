@@ -14,7 +14,7 @@ docker compose up --build
 
 The desk is at http://localhost:8000 and asks for `OPS_TOKEN`. Open a parcel to copy its customer chat link. API documentation is at http://localhost:8000/docs.
 
-Optional settings in `.env`: `GEMINI_API_KEY` lets Gemini read messages the rules cannot, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
+Optional settings in `.env`: any of `NVIDIA_API_KEY`, `GEMINI_API_KEY` or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` lets a model read messages the rules cannot, tried in that order,, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
 
 ## Try a conversation
 

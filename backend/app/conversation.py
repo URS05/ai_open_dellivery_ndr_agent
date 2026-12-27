@@ -7,7 +7,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.assistant import enrich
-from app.db import Case, Message, Operation, OptOut, now
+from app.db import Case, Event, Message, Operation, OptOut, now
 from app.language import Reading, read
 from app.tms import TMS, TMSRejected, TMSUnavailable
 
@@ -67,6 +67,10 @@ def record(case: Case, direction: str, text: str) -> None:
     case.messages.append(Message(direction=direction, text=text))
 
 
+def note(case: Case, kind: str) -> None:
+    case.events.append(Event(kind=kind))
+
+
 def run_operation(db: Session, tms: TMS, case: Case, kind: str, body: dict) -> dict:
     payload = json.dumps([case.tenant, case.id, kind, body], sort_keys=True)
     key = hashlib.sha256(payload.encode()).hexdigest()
@@ -98,6 +102,7 @@ def opted_out(db: Session, case: Case) -> bool:
 def opt_out(db: Session, tms: TMS, case: Case) -> str:
     db.add(OptOut(tenant=case.tenant, contact_hash=case.contact_hash))
     case.status, case.outcome = "opted_out", "opt_out"
+    note(case, "opted_out")
     db.commit()
     try:
         run_operation(db, tms, case, "opt-out", {})
@@ -118,6 +123,8 @@ def next_question(case: Case) -> str:
 
 
 def propose(case: Case, kind: str, body: dict) -> str:
+    if case.draft.get("pending") != {"kind": kind, "body": body}:
+        note(case, f"proposed_{kind}")
     case.draft = {**case.draft, "pending": {"kind": kind, "body": body}}
     case.status = "awaiting_confirmation"
     if kind == "reattempt":
@@ -140,9 +147,11 @@ def confirm(db: Session, tms: TMS, case: Case, today: date) -> str:
         state = "rejected" if isinstance(error, TMSRejected) else "unknown"
         case.draft = {**case.draft, "change": {**pending, "state": state}}
         case.status = "human_review"
+        note(case, f"{state}_{kind}")
         return say(case, "unavailable")
     case.draft = {**case.draft, "change": {**pending, "state": "written"}}
     case.status, case.outcome = "resolved", OUTCOMES[kind]
+    note(case, f"written_{kind}")
     values = body if kind == "reattempt" else {}
     if kind == "payment-mode":
         link = shipment.get("payment_link")
@@ -224,6 +233,7 @@ def clarify(case: Case) -> str:
     case.draft = {**case.draft, "unclear": unclear}
     if unclear >= MAX_UNCLEAR:
         case.status = "human_review"
+        note(case, "handed_to_desk")
         return say(case, "handoff")
     return say(case, "clarify")
 
@@ -244,6 +254,7 @@ def decide(
         return say(case, "already_done")
     if "abuse" in intents:
         case.status, case.outcome = "closed", "close_politely"
+        note(case, "closed_politely")
         return say(case, "closing")
     if case.status == "human_review":
         return say(case, "handoff")
@@ -281,6 +292,7 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
     reading = read(text, today)
     if case.status in ("awaiting_customer", "awaiting_confirmation") and not opted_out(db, case):
         reading = enrich(reading, text, case.reason_code, today)
+    case.model_reads += reading.asked_model
     if reading.wants:
         pick_language(case, reading.wants)
     elif not case.language_locked:
@@ -311,9 +323,11 @@ def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: s
         contact_hash=contact_hash,
         brand=ndr["brand"],
         cod_amount=ndr["cod_amount"],
+        attempted_at=datetime.fromisoformat(ndr["attempted_at"]) if "attempted_at" in ndr else None,
         tms_api_key=api_key,
         language=ndr["customer"].get("preferred_language") or "en",
         draft={"city": ndr["address"]["city"]},
+        model_reads=0,
     )
     if case.language not in REPLIES:
         case.language = "en"
@@ -321,4 +335,5 @@ def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: s
     db.flush()
     if not opted_out(db, case):
         record(case, "outbound", say(case, f"open_{case.reason_code}"))
+        note(case, "opened")
     return case

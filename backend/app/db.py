@@ -20,6 +20,9 @@ class UTCDateTime(TypeDecorator):
         return value and value.replace(tzinfo=value.tzinfo or UTC)
 
 
+BOOKED = ("reattempt", "address_update", "prepaid")
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -50,7 +53,21 @@ class Case(Base):
     reminded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
+    attempted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    model_reads: Mapped[int] = mapped_column(default=0)
+
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id")
+    events: Mapped[list["Event"]] = relationship(order_by="Event.id")
+
+
+class Event(Base):
+    __tablename__ = "events"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 
 class Message(Base):

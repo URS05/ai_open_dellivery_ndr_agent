@@ -190,6 +190,7 @@ class Reading:
     landmark: str | None
     question: bool
     wants: str | None
+    asked_model: bool = False
 
 
 def normalise(text: str) -> str:

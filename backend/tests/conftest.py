@@ -102,6 +102,7 @@ class Sandbox:
             "awb": awb,
             "reason_code": self.reasons[awb],
             "brand": "Plum",
+            "attempted_at": "2026-12-01T00:00:00.000Z",
             "cod_amount": 749,
             "customer": {"phone": self.phones[awb], "preferred_language": None},
             "address": self.shipments[awb]["address"],

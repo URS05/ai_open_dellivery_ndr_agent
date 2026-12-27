@@ -3,14 +3,17 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from app.conversation import REPLIES, opted_out
-from app.db import Case
-
-BOOKED = ("reattempt", "address_update", "prepaid")
+from app.db import BOOKED, Case
 
 
 class MessageView(BaseModel):
     direction: str
     text: str
+    at: datetime
+
+
+class EventView(BaseModel):
+    kind: str
     at: datetime
 
 
@@ -30,6 +33,7 @@ class Summary(BaseModel):
 class Detail(Summary):
     messages: list[MessageView]
     change: dict | None
+    timeline: list[EventView]
 
 
 class ChatView(BaseModel):
@@ -76,7 +80,12 @@ def change(case: Case) -> dict | None:
 
 
 def detail(case: Case) -> Detail:
-    return Detail(**summary(case).model_dump(), messages=messages(case), change=change(case))
+    return Detail(
+        **summary(case).model_dump(),
+        messages=messages(case),
+        change=change(case),
+        timeline=[EventView(kind=event.kind, at=event.at) for event in case.events],
+    )
 
 
 def suggestions(case: Case) -> str | None:

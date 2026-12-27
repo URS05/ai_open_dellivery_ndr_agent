@@ -83,6 +83,10 @@ def test_metrics_count_cases_not_promises(client, chat):
         "replied": 1,
         "booked": 1,
         "needs_desk": 0,
+        "rescued": 0,
+        "contacted_in_30_min": 0,
+        "median_resolve_minutes": 0,
+        "model_cost_per_booking_inr": 0.0,
     }
 
 

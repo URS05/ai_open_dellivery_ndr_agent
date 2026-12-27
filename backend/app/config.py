@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     reminder_minutes: int = 60
     handoff_minutes: int = 120
     poll_seconds: int = 120
+    model_read_cost_inr: float = 0.0
 
 
 @lru_cache

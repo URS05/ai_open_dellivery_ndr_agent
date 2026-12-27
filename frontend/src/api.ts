@@ -19,7 +19,22 @@ export type Change = {
   details: Record<string, string>;
 };
 
-export type Detail = Summary & { messages: Message[]; change: Change | null };
+export type Detail = Summary & {
+  messages: Message[];
+  change: Change | null;
+  timeline?: { kind: string; at: string }[];
+};
+
+export type Numbers = {
+  total: number;
+  replied: number;
+  booked: number;
+  needs_desk: number;
+  rescued: number;
+  contacted_in_30_min: number;
+  median_resolve_minutes: number | null;
+  model_cost_per_booking_inr: number | null;
+};
 
 export type ChatData = {
   awb_tail: string;

@@ -1,4 +1,7 @@
+import { useState } from "react";
 import type { Summary } from "../api";
+import { Filters, matches, NO_FILTER } from "../components/Filters";
+import { Numbers } from "../components/Numbers";
 import { SignIn } from "../components/SignIn";
 import { useLive } from "../useLive";
 import { LANGUAGES, REASONS, waiting } from "../words";
@@ -37,6 +40,7 @@ function Tag({ parcel }: { parcel: Summary }) {
 
 export function Board() {
   const { data, error, refresh } = useLive<Summary[]>("/api/ops/cases");
+  const [filter, setFilter] = useState(NO_FILTER);
   if (error?.status === 401) return <SignIn onDone={refresh} />;
   return (
     <main>
@@ -50,9 +54,12 @@ export function Board() {
               : "Loading parcels"}
         </p>
       </header>
+      {data && <Numbers />}
+      <Filters value={filter} onChange={setFilter} />
       <div className="lanes">
         {LANES.map(([lane, title, empty]) => {
-          const parcels = data?.filter((parcel) => parcel.lane === lane) ?? [];
+          const parcels =
+            data?.filter((parcel) => parcel.lane === lane && matches(parcel, filter)) ?? [];
           return (
             <section key={lane} className={`lane ${lane}`} aria-labelledby={lane}>
               <h2 id={lane}>

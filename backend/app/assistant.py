@@ -110,6 +110,7 @@ def enrich(reading: Reading, text: str, reason_code: str, today: date) -> Readin
     private = reason_code == "ADDRESS_ISSUE" or reading.pincode or reading.landmark
     if private or understood(reading):
         return reading
+    reading.asked_model = bool(providers())
     answer = ask_model(text, today)
     if not answer:
         return reading

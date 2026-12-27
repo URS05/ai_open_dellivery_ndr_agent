@@ -2,17 +2,28 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.conversation import claim, open_case, opted_out, record, release, run_operation, say
-from app.db import Case, Operation, Sessions, now
+from app.conversation import (
+    claim,
+    note,
+    open_case,
+    opted_out,
+    record,
+    release,
+    run_operation,
+    say,
+)
+from app.db import BOOKED, Case, Operation, Sessions, now
 from app.security import digest
 from app.tms import TMS, TMSError
 
 WAITING = ("awaiting_customer", "awaiting_confirmation")
+
+DELIVERY_CHECKS = 20
 
 log = logging.getLogger(__name__)
 
@@ -30,9 +41,11 @@ def nudge(db: Session, case: Case, at: datetime) -> None:
         return
     if case.reminded_at:
         case.status, case.outcome = "human_review", "no_reply"
+        note(case, "handed_to_desk")
         return
     record(case, "outbound", say(case, "reminder"))
     case.reminded_at = at
+    note(case, "reminded")
 
 
 def follow_up(db: Session, at: datetime | None = None) -> None:
@@ -56,6 +69,25 @@ def retry_opt_outs(db: Session, make_tms=TMS) -> None:
             log.warning("Opt out retry failed for case %s: %s", case.id, error)
 
 
+def check_deliveries(db: Session, make_tms=TMS) -> None:
+    booked = (
+        select(Case)
+        .where(Case.status == "resolved", Case.outcome.in_(BOOKED), Case.delivered_at.is_(None))
+        .order_by(func.random())
+        .limit(DELIVERY_CHECKS)
+    )
+    for case in db.scalars(booked).all():
+        try:
+            shipment = make_tms(case.tms_api_key).shipment(case.awb)
+        except TMSError as error:
+            log.warning("Delivery check failed for case %s: %s", case.id, error)
+            continue
+        if shipment["status"] == "DELIVERED":
+            case.delivered_at = now()
+            note(case, "delivered")
+            db.commit()
+
+
 def ingest(db: Session, make_tms, api_key: str) -> None:
     tms, page = make_tms(api_key), 1
     while page:
@@ -71,7 +103,7 @@ def ingest(db: Session, make_tms, api_key: str) -> None:
 
 def tick() -> None:
     key = get_settings().tms_api_key
-    jobs = [follow_up, retry_opt_outs]
+    jobs = [follow_up, retry_opt_outs, check_deliveries]
     if key:
         jobs.insert(0, lambda db: ingest(db, TMS, key.get_secret_value()))
     for job in jobs:

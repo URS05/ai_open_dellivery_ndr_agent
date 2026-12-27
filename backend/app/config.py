@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     nvidia_model: str = "qwen/qwen4-35b-a3b"
     cloudflare_api_token: SecretStr | None = None
     cloudflare_account_id: str = ""
-    cloudflare_model: str = "@cf/meta/llama-3.1-8b-instruct"
+    cloudflare_model: str = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
     reminder_minutes: int = 60
     handoff_minutes: int = 120
     poll_seconds: int = 120

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.assistant import providers
 from app.conversation import open_case, take_turn
 from app.db import Base
+from app.tms import TMS
 
 TODAY = date(2026, 12, 21)
 WRITE_ACTIONS = ("reattempt", "address_update", "prepaid", "rto")
@@ -21,10 +22,10 @@ ADDRESS_FIELDS = ("line1", "landmark", "pincode")
 CASE_COLUMNS = ("id", "language", "reason", "expected", "predicted", "match", "latency_ms")
 
 
-class OfflineTMS:
+class OfflineTMS(TMS):
     def __init__(self, unserviceable: str | None):
         self.unserviceable = unserviceable
-        self.writes = []
+        self.writes: list[tuple[str, dict]] = []
 
     def serviceable(self, pincode: str) -> bool:
         return pincode != self.unserviceable
@@ -110,7 +111,9 @@ def evaluate(rows: list[dict]) -> dict:
                 bad_pincodes += 1
                 rejected += all(body["pincode"] != bad for body in bodies)
 
-    totals, correct, confusion = Counter(), Counter(), defaultdict(Counter)
+    totals: Counter = Counter()
+    correct: Counter = Counter()
+    confusion: defaultdict[str, Counter] = defaultdict(Counter)
     for case in cases:
         confusion[case["expected"]][case["predicted"]] += 1
         groups = (

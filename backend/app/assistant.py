@@ -69,7 +69,7 @@ def gemini(key: SecretStr, model: str, system: str, text: str) -> str:
 
 def providers() -> list[tuple[str, Callable[[str, str], str]]]:
     s = get_settings()
-    chain = []
+    chain: list[tuple[str, Callable[[str, str], str]]] = []
     if s.nvidia_api_key:
         ask = partial(chat_completion, NVIDIA_URL, s.nvidia_api_key, s.nvidia_model)
         chain.append((s.nvidia_model, ask))

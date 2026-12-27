@@ -41,6 +41,8 @@ AUTH = bearer("admin@test.in")
 class Sandbox:
     def __init__(self):
         self.faults = []
+        self.broken_page = None
+        self.pages = []
         self.writes = []
         self.keys = []
         self.shipments = {}
@@ -84,6 +86,10 @@ class Sandbox:
                 if "awb" in params:
                     awbs = [a for a in awbs if a == params["awb"]]
                 page, size = int(params.get("page", 1)), 2
+                if "awb" not in params:
+                    if page == self.broken_page:
+                        return httpx.Response(500)
+                    self.pages.append(page)
                 rows = [self.event(a) for a in awbs[(page - 1) * size : page * size]]
                 more = page * size < len(awbs)
                 return httpx.Response(

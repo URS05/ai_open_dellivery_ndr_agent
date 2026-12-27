@@ -165,7 +165,7 @@ const numbers = {
   rescued: 2,
   contacted_in_30_min: 6,
   median_resolve_minutes: 42,
-  model_cost_per_booking_inr: 0.5,
+  cost_per_booking_inr: 0.5,
 };
 
 test("the board shows rescues and cost", async () => {

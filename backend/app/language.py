@@ -187,7 +187,7 @@ ADDRESS_LEAD = re.compile(
 
 @dataclass
 class Reading:
-    language: str
+    language: str | None
     intents: set[str]
     day: date | None
     slot: str | None

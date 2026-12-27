@@ -1,19 +1,22 @@
-from datetime import timedelta
+from datetime import UTC, date, datetime, timedelta
 from statistics import median
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import users, views
-from app.api import Db, Inbound
+from app import analytics, conversation, users, views
+from app.api import Db, Inbound, MakeTMS
 from app.auth import Person, person
+from app.brands import policy
 from app.config import get_settings
 from app.conversation import note, opted_out, record
 from app.db import BOOKED, Case, Event, Message, User
 from app.locking import locked
 from app.users import Me, Role, at_least
+from app.worker import deliver_case
 
 router = APIRouter(prefix="/api/ops", dependencies=[Depends(users.current_user)])
 BOARD_LIMIT = 500
@@ -29,7 +32,7 @@ def cases(db: Db) -> list[views.Summary]:
 
 
 def count(db: Session, *where) -> int:
-    return db.scalar(select(func.count()).select_from(Case).where(*where))
+    return db.scalar(select(func.count()).select_from(Case).where(*where)) or 0
 
 
 def reached_in_time(db: Session) -> int:
@@ -39,7 +42,9 @@ def reached_in_time(db: Session) -> int:
         .where(Message.direction == "outbound")
         .group_by(Case.id, Case.attempted_at)
     )
-    return sum(bool(tried) and sent - tried <= REACH_TARGET for tried, sent in db.execute(first))
+    return sum(
+        tried is not None and sent - tried <= REACH_TARGET for tried, sent in db.execute(first)
+    )
 
 
 def median_resolve_minutes(db: Session) -> int | None:
@@ -58,19 +63,32 @@ def median_resolve_minutes(db: Session) -> int | None:
 def metrics(db: Db) -> dict[str, int | float | None]:
     replied = exists().where(Message.case_id == Case.id, Message.direction == "inbound")
     booked = count(db, Case.status == "resolved", Case.outcome.in_(BOOKED))
-    spent = (
-        db.scalar(select(func.sum(Case.model_reads))) or 0
-    ) * get_settings().model_read_cost_inr
+    settings = get_settings()
+    reads = db.scalar(select(func.sum(Case.model_reads))) or 0
+    sent = db.scalar(select(func.count()).where(Message.direction == "outbound")) or 0
+    spent = reads * settings.model_read_cost_inr + sent * settings.message_cost_inr
+    rescued = count(db, Case.delivered_at.is_not(None))
     return {
         "total": count(db),
         "replied": count(db, replied),
         "booked": booked,
         "needs_desk": count(db, NEEDS_DESK),
-        "rescued": count(db, Case.delivered_at.is_not(None)),
+        "rescued": rescued,
         "contacted_in_30_min": reached_in_time(db),
         "median_resolve_minutes": median_resolve_minutes(db),
-        "model_cost_per_booking_inr": round(spent / booked, 2) if booked else None,
+        "cost_per_booking_inr": round(spent / booked, 2) if booked else None,
+        "cost_per_rescue_inr": round(spent / rescued, 2) if rescued else None,
     }
+
+
+@router.get("/analytics")
+def report(db: Db, days: int = Query(30, ge=1, le=90)) -> analytics.Report:
+    return analytics.report(db, days, datetime.now(UTC))
+
+
+@router.get("/health")
+def system(db: Db) -> analytics.Health:
+    return analytics.health(db)
 
 
 @router.get("/cases/{case_id}")
@@ -170,6 +188,7 @@ def reply(case_id: str, body: Inbound, db: Db, user: Me) -> views.Detail:
         if opted_out(db, case):
             raise HTTPException(409, "This customer opted out")
         record(case, "outbound", body.text)
+        deliver_case(db, case)
         return saved(db, case, "desk_replied", user)
 
 
@@ -179,3 +198,45 @@ def close(case_id: str, db: Db, user: Me) -> views.Detail:
         taken(case, user)
         case.status, case.outcome = "closed", "closed_by_desk"
         return saved(db, case, "closed_by_desk", user)
+
+
+class Action(BaseModel):
+    kind: Literal["reattempt", "address", "payment-mode", "rto"]
+    day: date | None = Field(None, alias="date")
+    slot: Literal["morning", "afternoon", "evening"] | None = None
+    line1: str | None = Field(None, min_length=3, max_length=200)
+    landmark: str | None = Field(None, min_length=2, max_length=100)
+    pincode: str | None = Field(None, pattern=r"^[1-9]\d{5}$")
+
+
+def action_body(tms, case: Case, action: Action) -> dict:
+    if action.kind not in policy(case.brand).actions:
+        raise HTTPException(422, "This brand does not allow that action")
+    if action.kind == "reattempt":
+        today = conversation.today_ist()
+        if not (action.day and action.slot and conversation.deliverable(action.day, today)):
+            raise HTTPException(422, "Choose a delivery day in the next 3 days, not a Sunday")
+        return {"date": action.day.isoformat(), "slot": action.slot}
+    if action.kind == "address":
+        address = {name: getattr(action, name) for name in conversation.ADDRESS_FIELDS}
+        if not all(address.values()) or not tms.serviceable(action.pincode):
+            raise HTTPException(422, "Enter a full address with a serviceable pincode")
+        return {**address, "city": case.draft["city"]}
+    if action.kind == "rto":
+        return {"reason": "Customer declined the shipment"}
+    return {"mode": "prepaid"}
+
+
+@router.post("/cases/{case_id}/action", dependencies=[at_least("supervisor")])
+def act(case_id: str, action: Action, db: Db, user: Me, make_tms: MakeTMS) -> views.Detail:
+    with locked(db, case_id) as case:
+        taken(case, user)
+        if opted_out(db, case):
+            raise HTTPException(409, "This customer opted out")
+        tms = make_tms(case.tms_api_key)
+        body = action_body(tms, case, action)
+        case.draft = {**case.draft, "pending": {"kind": action.kind, "body": body}}
+        reply = conversation.confirm(db, tms, case, conversation.today_ist())
+        record(case, "outbound", reply)
+        deliver_case(db, case)
+        return saved(db, case, "desk_action", user)

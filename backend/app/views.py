@@ -110,7 +110,7 @@ def chat(db, case: Case) -> ChatView:
         awb_tail=case.awb[-4:],
         brand=case.brand,
         language=case.language,
-        languages=policy(case.brand).languages,
+        languages=list(policy(case.brand).languages),
         messages=messages(case),
         suggestions=REPLIES[case.language]["chips"][kind] if kind else [],
     )

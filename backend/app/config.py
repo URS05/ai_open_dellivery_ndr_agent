@@ -32,6 +32,14 @@ class Settings(BaseSettings):
     poll_seconds: int = 120
     model_read_cost_inr: float = 0.0
     brand_policy_file: str = ""
+    message_cost_inr: float = 0.0
+    webhook_secret: SecretStr | None = None
+    ab_openings: bool = False
+    public_url: str = ""
+    twilio_account_sid: str = ""
+    twilio_auth_token: SecretStr | None = None
+    twilio_from: str = ""
+    voice_enabled: bool = False
 
 
 @lru_cache

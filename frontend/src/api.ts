@@ -34,7 +34,7 @@ export type Numbers = {
   rescued: number;
   contacted_in_30_min: number;
   median_resolve_minutes: number | null;
-  model_cost_per_booking_inr: number | null;
+  cost_per_booking_inr: number | null;
 };
 
 export type ChatData = {

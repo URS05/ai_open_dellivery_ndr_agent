@@ -14,7 +14,7 @@ export function Numbers() {
     ["Replied", share(data.replied), "Customers who answered"],
     ["Reached in 30 min", share(data.contacted_in_30_min), "From the failed attempt"],
     ["Median to resolve", minutes === null ? "None yet" : `${minutes} min`, "From opening"],
-    ["Model cost per booking", rupees(data.model_cost_per_booking_inr), "At the configured price"],
+    ["Cost per booking", rupees(data.cost_per_booking_inr), "At the configured price"],
   ];
   return (
     <section className="numbers" aria-label="Numbers so far">

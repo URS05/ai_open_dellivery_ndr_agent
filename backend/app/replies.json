@@ -45,7 +45,8 @@
         "Pay online",
         "Tomorrow evening"
       ]
-    }
+    },
+    "hint": "For example, reply: tomorrow evening."
   },
   "hinglish": {
     "open_CUSTOMER_NOT_REACHABLE": "Namaste, Dellivery se. Aapka parcel deliver nahi ho paya. Kya aapko chahiye, aur dobara kab bhejein? Message band karne ke liye STOP likhein.",
@@ -93,7 +94,8 @@
         "Online pay karna hai",
         "Kal shaam"
       ]
-    }
+    },
+    "hint": "Jaise likhein: kal shaam."
   },
   "hi": {
     "open_CUSTOMER_NOT_REACHABLE": "नमस्ते, Dellivery से। आपका पार्सल डिलीवर नहीं हो पाया। क्या आपको चाहिए, और दोबारा कब भेजें? संदेश बंद करने के लिए STOP लिखें।",
@@ -141,7 +143,8 @@
         "ऑनलाइन भुगतान",
         "कल शाम"
       ]
-    }
+    },
+    "hint": "जैसे लिखें: कल शाम।"
   },
   "ta": {
     "open_CUSTOMER_NOT_REACHABLE": "வணக்கம், Dellivery. உங்கள் பார்சலை வழங்க முடியவில்லை. இன்னும் வேண்டுமா, எப்போது மீண்டும் கொண்டு வரலாம்? செய்திகளை நிறுத்த STOP என அனுப்பவும்.",
@@ -189,6 +192,7 @@
         "ஆன்லைனில் செலுத்த",
         "நாளை மாலை"
       ]
-    }
+    },
+    "hint": "உதாரணம்: நாளை மாலை."
   }
 }

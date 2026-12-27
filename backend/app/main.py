@@ -6,9 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import api, auth, brands, chat, desk, users
+from app import api, auth, brands, chat, desk, hooks, tms, users
 from app.config import get_settings
-from app.db import Sessions
+from app.db import Sessions, SharedLimiter
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
@@ -19,6 +19,7 @@ SECURITY_HEADERS = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    tms.limiter = SharedLimiter(Sessions)
     with Sessions() as db:
         users.ensure_admin(db)
     yield
@@ -26,7 +27,7 @@ async def lifespan(app: FastAPI):
 
 brands.load()
 app = FastAPI(lifespan=lifespan, title="Dellivery NDR Rescue", version="0.1.0")
-for module in (api, auth, desk, chat):
+for module in (api, auth, desk, chat, hooks):
     app.include_router(module.router)
 
 

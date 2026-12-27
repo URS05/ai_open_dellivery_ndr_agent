@@ -15,11 +15,20 @@
 | Model cost is calls multiplied by `MODEL_READ_COST_INR` | Free tiers bill nothing and token usage is not recorded | A paid plan is chosen |
 | Turn lock held as a lease column | Works across processes on any database | Turns need queueing instead of rejection |
 
+## Operations
+
+- The TMS call budget lives in the database, so the app and the worker share it. A Postgres advisory lock keeps two processes from taking the same slot.
+- The webhook trusts nothing but the AWB, which is looked up again with our own key. Polling still runs because the TMS drops events.
+- A desk action goes through the same confirm step as a customer yes, so brand rules, date rules, idempotency and reconciliation are identical.
+- Messages are sent at least once. A crash between sending and recording repeats one message.
+- Calls are off unless the operator and the brand both allow it, happen once, and only between 9 am and 9 pm IST.
+- A/B openings differ only by an example reply. Address cases are left out because the example does not fit.
+
 ## Not built yet
 
-- Named operators and roles, so history shows the desk and not the person
 - Board paging beyond 500 parcels
-- Brand settings
+- Delivery and read receipts from the messaging provider
+- Approved WhatsApp templates, which Meta requires before a business can message first
 
 ## Measured baseline
 

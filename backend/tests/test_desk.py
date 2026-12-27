@@ -79,7 +79,8 @@ def test_metrics_count_cases_not_promises(client, chat):
         "rescued": 0,
         "contacted_in_30_min": 0,
         "median_resolve_minutes": 0,
-        "model_cost_per_booking_inr": 0.0,
+        "cost_per_booking_inr": 0.0,
+        "cost_per_rescue_inr": None,
     }
 
 

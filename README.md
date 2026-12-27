@@ -15,11 +15,24 @@ docker compose up --build
 
 The desk is at http://localhost:8000. Sign in with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`. Open a parcel to copy its customer chat link. API documentation is at http://localhost:8000/docs.
 
-Optional settings in `.env`: any of `NVIDIA_API_KEY`, `GEMINI_API_KEY` or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` lets a model read messages the rules cannot, tried in that order,, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
+Optional settings in `.env`: any of `NVIDIA_API_KEY`, `GEMINI_API_KEY` or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` lets a model read messages the rules cannot, tried in that order, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
+
+## Optional connections
+
+| Setting | Effect |
+|---|---|
+| `WEBHOOK_SECRET` | Accepts TMS events at `/api/tms/webhook/<secret>` |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Sends chats over SMS, or WhatsApp when the sender starts with `whatsapp:` |
+| `PUBLIC_URL` | Public address used to verify replies at `/api/channels/twilio` |
+| `VOICE_ENABLED` | One call after silence, for brands with `"voice": true` |
+| `AB_OPENINGS` | Splits opening messages into two variants |
+| `MESSAGE_COST_INR`, `MODEL_READ_COST_INR` | Prices used for cost per booking and per rescue |
+
+The messaging channel is tested against a stand-in, not a live Twilio account.
 
 ## Brand settings
 
-Set `BRAND_POLICY_FILE` to a JSON file to limit languages and actions per seller, for example `brands.example.json`. Actions not listed go to the desk. STOP always works.
+Set `BRAND_POLICY_FILE` to a JSON file to limit languages and actions per seller, for example `brands.example.json`. Actions not listed go to the desk. `messages` rewords greetings and reminders per language; wording must keep STOP and promise nothing. STOP always works.
 
 ## Try a conversation
 
@@ -42,6 +55,7 @@ cd backend
 uv sync
 uv run pytest
 uv run ruff check .
+uv run mypy app
 uv run python -m app.evaluate --format md --output ../artifacts/eval/latest.md
 
 cd ../frontend

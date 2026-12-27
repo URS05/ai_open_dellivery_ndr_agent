@@ -6,10 +6,13 @@ from pathlib import Path
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
+from app import channels
 from app.assistant import enrich
 from app.brands import policy
+from app.config import get_settings
 from app.db import Case, Event, Message, Operation, OptOut, now
 from app.language import Reading, read
+from app.security import digest
 from app.tms import TMS, TMSRejected, TMSUnavailable
 
 REPLIES = json.loads((Path(__file__).parent / "replies.json").read_text())
@@ -40,7 +43,7 @@ def deliverable(day: date, today: date) -> bool:
 
 
 def say(case: Case, key: str, **values) -> str:
-    replies = REPLIES[case.language]
+    replies = REPLIES[case.language] | policy(case.brand).wording(case.language)
     if "slot" in values:
         values["slot"] = replies[values["slot"]]
     if "date" in values:
@@ -49,11 +52,10 @@ def say(case: Case, key: str, **values) -> str:
 
 
 def claim(db: Session, case_id: str) -> Case | None:
-    claimed = db.execute(
+    claimed = db.connection().execute(
         update(Case)
         .where(Case.id == case_id, or_(Case.busy_until.is_(None), Case.busy_until < now()))
         .values(busy_until=now() + TURN_LEASE)
-        .execution_options(synchronize_session=False)
     )
     db.commit()
     return db.get(Case, case_id, populate_existing=True) if claimed.rowcount else None
@@ -339,9 +341,17 @@ def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: s
     languages = policy(case.brand).languages
     if case.language not in languages:
         case.language = languages[0]
+    if channels.enabled():
+        case.contact = ndr["customer"]["phone"]
+        case.contact_key = channels.contact_key(case.contact)
+    if get_settings().ab_openings and case.reason_code != "ADDRESS_ISSUE":
+        case.variant = "AB"[int(digest(f"{tenant}:{case.ndr_id}"), 16) % 2]
     db.add(case)
     db.flush()
     if not opted_out(db, case):
-        record(case, "outbound", say(case, f"open_{case.reason_code}"))
+        opening = say(case, f"open_{case.reason_code}")
+        if case.variant == "B":
+            opening = f"{opening} {say(case, 'hint')}"
+        record(case, "outbound", opening)
         note(case, "opened")
     return case

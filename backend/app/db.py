@@ -1,12 +1,23 @@
+import time
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import DateTime, ForeignKey, String, UniqueConstraint, create_engine
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    String,
+    UniqueConstraint,
+    create_engine,
+    delete,
+    func,
+    select,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 from sqlalchemy.types import TypeDecorator
 
 from app.config import get_settings
-from app.security import Encrypted
+from app.security import Encrypted, digest
+from app.tms import RateLimiter
 
 
 class UTCDateTime(TypeDecorator):
@@ -57,6 +68,9 @@ class Case(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     model_reads: Mapped[int] = mapped_column(default=0)
     assignee: Mapped[str | None] = mapped_column(String(120))
+    variant: Mapped[str | None] = mapped_column(String(1))
+    contact: Mapped[str | None] = mapped_column(Encrypted)
+    contact_key: Mapped[str | None] = mapped_column(String(64), index=True)
 
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id")
     events: Mapped[list["Event"]] = relationship(order_by="Event.id")
@@ -90,6 +104,8 @@ class Message(Base):
     direction: Mapped[str] = mapped_column(String(8))
     text: Mapped[str] = mapped_column(Encrypted)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    sent_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    external_id: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
 
 
 class Operation(Base):
@@ -108,6 +124,40 @@ class OptOut(Base):
     tenant: Mapped[str] = mapped_column(String(64), primary_key=True)
     contact_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+
+class Checkpoint(Base):
+    __tablename__ = "checkpoints"
+
+    tenant: Mapped[str] = mapped_column(String(64), primary_key=True)
+    page: Mapped[int] = mapped_column(default=1)
+
+
+class TmsCall(Base):
+    __tablename__ = "tms_calls"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), index=True)
+    at: Mapped[float] = mapped_column()
+
+
+class SharedLimiter(RateLimiter):
+    def __init__(self, sessions):
+        self.sessions = sessions
+
+    def delay(self, key: str, limit: int) -> float:
+        hashed, current = digest(key), time.time()
+        with self.sessions.begin() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                db.execute(select(func.pg_advisory_xact_lock(func.hashtext(hashed))))
+            db.execute(delete(TmsCall).where(TmsCall.key == hashed, TmsCall.at <= current - 60))
+            count, oldest = db.execute(
+                select(func.count(), func.min(TmsCall.at)).where(TmsCall.key == hashed)
+            ).one()
+            if count < limit:
+                db.add(TmsCall(key=hashed, at=current))
+                return 0
+            return 60 - (current - oldest)
 
 
 engine = create_engine(get_settings().database_url, pool_pre_ping=True)

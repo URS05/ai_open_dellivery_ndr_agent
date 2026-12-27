@@ -76,11 +76,11 @@ def test_numbers_cover_speed_and_cost(client, chat, sessions, monkeypatch):
     result = numbers(client)
     assert result["contacted_in_30_min"] == 1
     assert result["median_resolve_minutes"] >= 10
-    assert result["model_cost_per_booking_inr"] == 1.5
+    assert result["cost_per_booking_inr"] == 1.5
 
 
 def test_no_bookings_means_no_cost_figure(client, chat):
     chat()
     result = numbers(client)
-    assert result["model_cost_per_booking_inr"] is None
+    assert result["cost_per_booking_inr"] is None
     assert result["median_resolve_minutes"] is None

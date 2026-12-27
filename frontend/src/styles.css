@@ -77,8 +77,14 @@
     min-width: 0;
     border: 1px solid var(--input);
     border-radius: 0.6rem;
-    background: var(--card);
-    padding: 0 0.6rem;
+    appearance: none;
+    background: url("/chevron.svg") right 0.75rem center / 1rem no-repeat var(--card);
+    padding: 0 2.25rem 0 0.75rem;
+  }
+  @media (forced-colors: active) {
+    select {
+      appearance: auto;
+    }
   }
 }
 

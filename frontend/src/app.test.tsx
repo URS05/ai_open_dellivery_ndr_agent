@@ -1,0 +1,126 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, expect, test, vi } from "vitest";
+import { App } from "./App";
+
+const summary = {
+  id: "c1",
+  awb_tail: "0042",
+  brand: "Plum",
+  cod_amount: 749,
+  reason_code: "ADDRESS_ISSUE",
+  language: "hi",
+  status: "awaiting_customer",
+  outcome: null,
+  lane: "talking",
+  opened_at: new Date().toISOString(),
+};
+const message = { direction: "outbound", text: "नमस्ते", at: new Date().toISOString() };
+const detail = { ...summary, messages: [message], change: null };
+const chat = {
+  awb_tail: "0042",
+  brand: "Plum",
+  language: "hi",
+  messages: [message],
+  suggestions: ["हाँ", "नहीं"],
+};
+
+function serve(routes: Record<string, unknown>) {
+  const fetch = vi.fn(async (path: string, init?: RequestInit) => {
+    const key = `${init?.method ?? "GET"} ${path}`;
+    return key in routes
+      ? new Response(JSON.stringify(routes[key]))
+      : new Response("{}", { status: 401 });
+  });
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+}
+
+function open(hash: string) {
+  window.location.hash = hash;
+  render(<App />);
+}
+
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+test("the desk asks for a token when it has none", async () => {
+  serve({});
+  open("#/");
+  expect(await screen.findByLabelText("Desk token")).toBeTruthy();
+});
+
+test("the board sorts parcels into lanes", async () => {
+  serve({
+    "GET /api/ops/cases": [summary, { ...summary, id: "c2", awb_tail: "0077", lane: "needs_you" }],
+  });
+  open("#/");
+  const needsYou = await screen.findByRole("region", { name: /needs you/i });
+  expect(within(needsYou).getByText("0077")).toBeTruthy();
+  expect(within(needsYou).queryByText("0042")).toBeNull();
+});
+
+test("the desk can reply only after taking over", async () => {
+  serve({
+    "GET /api/ops/cases/c1": detail,
+    "POST /api/ops/cases/c1/takeover": { ...detail, status: "human_takeover" },
+  });
+  open("#/case/c1");
+  const button = await screen.findByRole("button", { name: "Take over" });
+  expect(screen.queryByLabelText("Reply to customer")).toBeNull();
+  await userEvent.click(button);
+  expect(await screen.findByLabelText("Reply to customer")).toBeTruthy();
+});
+
+test("the label says when a change still needs a yes", async () => {
+  const change = { kind: "reattempt", state: "awaiting_yes", details: { slot: "evening" } };
+  serve({ "GET /api/ops/cases/c1": { ...detail, change } });
+  open("#/case/c1");
+  expect(await screen.findByText("Waiting for yes")).toBeTruthy();
+});
+
+test("the customer replies with one tap in their own language", async () => {
+  const fetch = serve({
+    "GET /api/chat/c1": chat,
+    "POST /api/chat/c1/messages": { ...chat, suggestions: [] },
+  });
+  open("#/chat/c1");
+  expect((await screen.findByText("नमस्ते")).getAttribute("lang")).toBe("hi");
+  await userEvent.click(screen.getByRole("button", { name: "हाँ" }));
+  expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ text: "हाँ" }));
+});
+
+test("stopping messages asks once and sends STOP", async () => {
+  const fetch = serve({ "GET /api/chat/c1": chat, "POST /api/chat/c1/messages": chat });
+  vi.stubGlobal("confirm", () => true);
+  open("#/chat/c1");
+  await userEvent.click(await screen.findByRole("button", { name: "Stop messages" }));
+  expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ text: "STOP" }));
+});
+
+test("moving from a case to its chat shows the chat", async () => {
+  Element.prototype.scrollIntoView = () => Promise.resolve();
+  serve({ "GET /api/ops/cases/c1": detail, "GET /api/chat/c1": chat });
+  open("#/case/c1");
+  await screen.findByRole("button", { name: "Take over" });
+  window.location.hash = "#/chat/c1";
+  expect(await screen.findByRole("button", { name: "हाँ" })).toBeTruthy();
+});
+
+test("each message is tagged with the language it is written in", async () => {
+  const english = { ...message, text: "Hello, this is Dellivery." };
+  serve({ "GET /api/chat/c1": { ...chat, messages: [english, message] } });
+  open("#/chat/c1");
+  expect((await screen.findByText(english.text)).getAttribute("lang")).toBe("en");
+  expect(screen.getByText("नमस्ते").getAttribute("lang")).toBe("hi");
+});
+
+test("the transcript is a live region that keeps its list", async () => {
+  serve({ "GET /api/chat/c1": chat });
+  open("#/chat/c1");
+  const log = await screen.findByRole("log", { name: "Conversation" });
+  expect(within(log).getByRole("list")).toBeTruthy();
+});

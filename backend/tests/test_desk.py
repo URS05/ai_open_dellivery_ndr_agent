@@ -2,11 +2,9 @@ from datetime import date
 
 import pytest
 
-from app.config import get_settings
 from app.conversation import REPLIES
 from app.language import read
-
-AUTH = {"Authorization": "Bearer desk-token-for-tests"}
+from tests.conftest import AUTH
 
 
 def case_of(client, send):
@@ -14,13 +12,8 @@ def case_of(client, send):
 
 
 @pytest.mark.parametrize("headers", [{}, {"Authorization": "Bearer wrong"}])
-def test_desk_needs_the_token(client, headers):
+def test_desk_needs_a_session(client, headers):
     assert client.get("/api/ops/cases", headers=headers).status_code == 401
-
-
-def test_desk_is_off_without_a_token(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "ops_token", None)
-    assert client.get("/api/ops/cases", headers=AUTH).status_code == 404
 
 
 def test_board_lists_cases_without_personal_data(client, chat):
@@ -92,11 +85,11 @@ def test_metrics_count_cases_not_promises(client, chat):
 
 def test_customer_chat_needs_no_key_and_leaks_nothing(client, chat):
     send = chat()
-    response = client.post(f"/api/chat/{send.id}/messages", json={"text": "kal shaam"})
+    response = client.post(f"/api/chat/{send.token}/messages", json={"text": "kal shaam"})
     assert response.json()["language"] == "hinglish"
     assert response.json()["awb_tail"] == "AWB1"
     assert response.json()["suggestions"] == ["Haan", "Nahi"]
-    assert len(client.get(f"/api/chat/{send.id}").json()["messages"]) == 3
+    assert len(client.get(f"/api/chat/{send.token}").json()["messages"]) == 3
     assert "key-a" not in response.text
     assert client.get("/api/chat/unknown").status_code == 404
 

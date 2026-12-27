@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -5,8 +6,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import api, brands, chat, desk
+from app import api, auth, brands, chat, desk, users
 from app.config import get_settings
+from app.db import Sessions
 
 SECURITY_HEADERS = {
     "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
@@ -14,9 +16,17 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
 }
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    with Sessions() as db:
+        users.ensure_admin(db)
+    yield
+
+
 brands.load()
-app = FastAPI(title="Dellivery NDR Rescue", version="0.1.0")
-for module in (api, desk, chat):
+app = FastAPI(lifespan=lifespan, title="Dellivery NDR Rescue", version="0.1.0")
+for module in (api, auth, desk, chat):
     app.include_router(module.router)
 
 

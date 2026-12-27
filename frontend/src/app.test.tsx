@@ -47,10 +47,27 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("the desk asks for a token when it has none", async () => {
-  serve({});
+test("the desk asks people to sign in with their own account", async () => {
+  const fetch = serve({ "POST /api/auth/login": { token: "t1" } });
   open("#/");
-  expect(await screen.findByLabelText("Desk token")).toBeTruthy();
+  await userEvent.type(await screen.findByLabelText("Email"), "asha@test.in");
+  await userEvent.type(screen.getByLabelText("Password"), "secret-password");
+  await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(fetch.mock.calls.some(([path]) => path === "/api/auth/login")).toBe(true);
+  expect(sessionStorage.getItem("desk-token")).toBe("t1");
+});
+
+test("the copied chat link is the signed one", async () => {
+  const written = vi.fn(async () => {});
+  serve({ "GET /api/ops/cases/c1": { ...detail, chat_token: "signed-abc" } });
+  open("#/case/c1");
+  const button = await screen.findByRole("button", { name: "Copy customer chat link" });
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText: written },
+    configurable: true,
+  });
+  await userEvent.click(button);
+  expect(written).toHaveBeenCalledWith(`${window.location.origin}/#/chat/signed-abc`);
 });
 
 test("the board sorts parcels into lanes", async () => {

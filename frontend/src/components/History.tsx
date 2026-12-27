@@ -8,7 +8,10 @@ export function History({ events }: { events: NonNullable<Detail["timeline"]> })
       <ol>
         {events.map((event, index) => (
           <li key={index}>
-            <span>{eventName(event.kind)}</span>
+            <span>
+              {eventName(event.kind)}
+              {event.actor && ` by ${event.actor}`}
+            </span>
             <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
           </li>
         ))}

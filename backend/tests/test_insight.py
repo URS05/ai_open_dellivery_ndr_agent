@@ -3,8 +3,7 @@ from datetime import timedelta
 from app import worker
 from app.config import get_settings
 from app.db import Case, now
-
-AUTH = {"Authorization": "Bearer desk-token-for-tests"}
+from tests.conftest import AUTH
 
 
 def detail(client, send):

@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.brands import policy
 from app.conversation import REPLIES, opted_out
 from app.db import BOOKED, Case
+from app.security import issue
 
 
 class MessageView(BaseModel):
@@ -15,6 +16,7 @@ class MessageView(BaseModel):
 
 class EventView(BaseModel):
     kind: str
+    actor: str
     at: datetime
 
 
@@ -29,12 +31,14 @@ class Summary(BaseModel):
     outcome: str | None
     lane: str
     opened_at: datetime
+    assignee: str | None
 
 
 class Detail(Summary):
     messages: list[MessageView]
     change: dict | None
     timeline: list[EventView]
+    chat_token: str
 
 
 class ChatView(BaseModel):
@@ -70,6 +74,7 @@ def summary(case: Case) -> Summary:
         outcome=case.outcome,
         lane=lane(case),
         opened_at=case.created_at,
+        assignee=case.assignee,
     )
 
 
@@ -86,7 +91,8 @@ def detail(case: Case) -> Detail:
         **summary(case).model_dump(),
         messages=messages(case),
         change=change(case),
-        timeline=[EventView(kind=event.kind, at=event.at) for event in case.events],
+        timeline=[EventView(kind=e.kind, actor=e.actor, at=e.at) for e in case.events],
+        chat_token=issue({"c": case.id}),
     )
 
 

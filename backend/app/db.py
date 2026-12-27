@@ -56,9 +56,20 @@ class Case(Base):
     attempted_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     delivered_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
     model_reads: Mapped[int] = mapped_column(default=0)
+    assignee: Mapped[str | None] = mapped_column(String(120))
 
     messages: Mapped[list["Message"]] = relationship(order_by="Message.id")
     events: Mapped[list["Event"]] = relationship(order_by="Event.id")
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    email: Mapped[str] = mapped_column(String(120), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80))
+    role: Mapped[str] = mapped_column(String(16))
+    password_hash: Mapped[str] = mapped_column(String(200))
+    active: Mapped[bool] = mapped_column(default=True)
 
 
 class Event(Base):
@@ -67,6 +78,7 @@ class Event(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     case_id: Mapped[str] = mapped_column(ForeignKey("cases.id"), index=True)
     kind: Mapped[str] = mapped_column(String(32))
+    actor: Mapped[str] = mapped_column(String(80), default="Agent")
     at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
 

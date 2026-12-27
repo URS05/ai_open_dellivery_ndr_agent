@@ -22,7 +22,8 @@ export type Change = {
 export type Detail = Summary & {
   messages: Message[];
   change: Change | null;
-  timeline?: { kind: string; at: string }[];
+  timeline?: { kind: string; actor?: string; at: string }[];
+  chat_token?: string;
 };
 
 export type Numbers = {

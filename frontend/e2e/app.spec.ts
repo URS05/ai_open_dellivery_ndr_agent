@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 
 const TMS = process.env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net";
-const desk = process.env.OPS_TOKEN!;
+const account = { email: process.env.ADMIN_EMAIL!, password: process.env.ADMIN_PASSWORD! };
+let auth: { authorization: string };
 let key: string;
 let events: { awb: string; reason_code: string; customer: { phone: string } }[] = [];
 const used = new Set<string>();
@@ -20,7 +21,13 @@ async function tms(request: APIRequestContext, method: "get" | "post", path: str
 test.beforeAll(async ({ playwright }) => {
   const request = await playwright.request.newContext();
   key = (await tms(request, "post", "/v1/sandbox/tenants", { name: "ndr-e2e" })).api_key;
-  events = (await tms(request, "get", "/v1/ndr?status=open&page=1&per_page=50")).data;
+  const page = 2 + Math.floor(Math.random() * 30);
+  events = (await tms(request, "get", `/v1/ndr?status=open&page=${page}&per_page=50`)).data;
+  const app = await playwright.request.newContext({
+    baseURL: process.env.APP_URL ?? "http://localhost:8000",
+  });
+  const session = await (await app.post("/api/auth/login", { data: account })).json();
+  auth = { authorization: `Bearer ${session.token}` };
 });
 
 async function start(request: APIRequestContext, reason: string) {
@@ -30,7 +37,9 @@ async function start(request: APIRequestContext, reason: string) {
     data: { awb: event.awb, tms_api_key: key },
   });
   expect(response.ok()).toBeTruthy();
-  return { id: (await response.json()).conversation_id as string, awb: event.awb };
+  const id = (await response.json()).conversation_id as string;
+  const detail = await (await request.get(`/api/ops/cases/${id}`, { headers: auth })).json();
+  return { id, awb: event.awb, chat: detail.chat_token as string };
 }
 
 const log = (page: Page) => page.getByRole("log");
@@ -60,8 +69,8 @@ test("an English speaker stays in English and gets a new delivery booked", async
   page,
   request,
 }) => {
-  const { id, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
-  await openChat(page, id);
+  const { chat, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await openChat(page, chat);
   await say(page, "do you deliver on sunday?", /only help with this delivery|Which/);
   await say(page, "I can do tomorrow evening", /Should I book it\?/);
   await say(page, "tomorrow evening", /Should I book it\?/);
@@ -73,8 +82,8 @@ test("an English speaker stays in English and gets a new delivery booked", async
 });
 
 test("the customer can switch language from the menu and by asking", async ({ page, request }) => {
-  const { id } = await start(request, "FUTURE_DELIVERY_REQUESTED");
-  await openChat(page, id);
+  const { chat } = await start(request, "FUTURE_DELIVERY_REQUESTED");
+  await openChat(page, chat);
   await page.getByRole("combobox").selectOption("hi");
   await expect(last(page)).toContainText("नमस्ते");
   await expect(page.getByRole("button", { name: "संदेश बंद करें" })).toBeVisible();
@@ -87,8 +96,8 @@ test("the customer can switch language from the menu and by asking", async ({ pa
 });
 
 test("an address is corrected after the pincode is checked", async ({ page, request }) => {
-  const { id, awb } = await start(request, "ADDRESS_ISSUE");
-  await openChat(page, id);
+  const { chat, awb } = await start(request, "ADDRESS_ISSUE");
+  await openChat(page, chat);
   await say(page, "Flat 3, Park Road, near SBI ATM, pincode 999999", /cannot deliver to that/);
   await say(page, "pincode 560038", /Should I update it\?/);
   await say(page, "yes", /Your address is updated/);
@@ -97,8 +106,8 @@ test("an address is corrected after the pincode is checked", async ({ page, requ
 });
 
 test("cash not ready becomes an online payment link", async ({ page, request }) => {
-  const { id } = await start(request, "COD_NOT_READY");
-  await openChat(page, id);
+  const { chat } = await start(request, "COD_NOT_READY");
+  await openChat(page, chat);
   await say(page, "give me a discount", /cannot offer discounts/);
   await page.getByRole("button", { name: "Pay online" }).click();
   await expect(last(page)).toContainText("Should I create a secure link");
@@ -107,8 +116,8 @@ test("cash not ready becomes an online payment link", async ({ page, request }) 
 });
 
 test("a refusal is confirmed before the parcel is returned", async ({ page, request }) => {
-  const { id, awb } = await start(request, "CUSTOMER_REFUSED");
-  await openChat(page, id);
+  const { chat, awb } = await start(request, "CUSTOMER_REFUSED");
+  await openChat(page, chat);
   await say(page, "do not cancel it", /Which day|did not understand/);
   await say(page, "I never ordered this", /return this parcel/);
   await say(page, "yes", /returned to the seller/);
@@ -116,8 +125,8 @@ test("a refusal is confirmed before the parcel is returned", async ({ page, requ
 });
 
 test("stop messages silences the conversation", async ({ page, request }) => {
-  const { id, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
-  await openChat(page, id);
+  const { chat, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await openChat(page, chat);
   page.on("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Stop messages" }).click();
   await expect(last(page)).toContainText("will not get any more messages");
@@ -129,13 +138,14 @@ test("stop messages silences the conversation", async ({ page, request }) => {
 });
 
 test("the desk signs in, takes over, replies and hands back", async ({ page, request }) => {
-  const { id } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  const { id, chat } = await start(request, "CUSTOMER_NOT_REACHABLE");
   await page.goto("/");
-  await page.getByLabel("Desk token").fill("wrong");
-  await page.getByRole("button", { name: "Open the board" }).click();
-  await expect(page.getByLabel("Desk token")).toBeVisible();
-  await page.getByLabel("Desk token").fill(desk);
-  await page.getByRole("button", { name: "Open the board" }).click();
+  await page.getByLabel("Email").fill(account.email);
+  await page.getByLabel("Password").fill("not-the-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await page.getByLabel("Password").fill(account.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
   await accessible(page);
   await page.goto(`/#/case/${id}`);
@@ -146,6 +156,6 @@ test("the desk signs in, takes over, replies and hands back", async ({ page, req
   await accessible(page);
   await page.getByRole("button", { name: "Hand back to the agent" }).click();
   await expect(page.getByRole("button", { name: "Take over" })).toBeVisible();
-  await openChat(page, id);
+  await openChat(page, chat);
   await expect(log(page)).toContainText("This is the desk.");
 });

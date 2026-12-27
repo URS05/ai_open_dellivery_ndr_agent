@@ -42,6 +42,13 @@ def test_only_admins_manage_people(client):
     assert client.get("/api/ops/me", headers=bearer("new@test.in")).status_code == 401
 
 
+def test_adding_a_taken_email_keeps_the_existing_account(client):
+    taken = {"email": "Admin@test.in", "name": "Other", "password": "x" * 12, "role": "operator"}
+    assert client.post("/api/ops/users", json=taken, headers=AUTH).status_code == 409
+    assert login(client).status_code == 200
+    assert client.get("/api/ops/me", headers=AUTH).json()["role"] == "admin"
+
+
 def test_history_names_the_person_and_cases_are_assigned(client, chat):
     send = chat()
     client.post(f"/api/ops/cases/{send.id}/takeover", headers=bearer("ops@test.in"))

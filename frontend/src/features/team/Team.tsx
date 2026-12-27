@@ -23,7 +23,7 @@ export function Team({ me }: { me: Person }) {
       {error?.status === 403 && <p>Only supervisors can see the team.</p>}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[2fr_1fr]">
         {data && (
-          <Panel title="People" hint={`${data.length} accounts`}>
+          <Panel title="People" hint={data.length === 1 ? "1 account" : `${data.length} accounts`}>
             <ul className="divide-y">
               {data.map((person) => (
                 <li key={person.email} className="flex flex-wrap items-center gap-3 py-3">

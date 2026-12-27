@@ -155,6 +155,8 @@ def people(db: Db) -> list[Person]:
 
 @router.post("/users", dependencies=[at_least("admin")])
 def add_person(body: NewPerson, db: Db) -> Person:
+    if db.get(User, body.email.lower()):
+        raise HTTPException(409, "That email already has an account")
     return person(users.create(db, body.email, body.name, body.password, body.role))
 
 

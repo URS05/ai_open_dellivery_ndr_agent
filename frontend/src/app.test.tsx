@@ -256,9 +256,10 @@ test("an admin can add a colleague", async () => {
   await userEvent.type(await screen.findByLabelText("Name"), "Ravi");
   await userEvent.type(screen.getByLabelText("Email"), "ravi@test.in");
   await userEvent.type(screen.getByLabelText("Password"), "a-long-password");
-  await userEvent.selectOptions(screen.getByLabelText("Role"), "supervisor");
+  await userEvent.click(screen.getByRole("radio", { name: /Supervisor/ }));
   await press("Add person");
   expect(sent(fetch, "/api/ops/users").role).toBe("supervisor");
+  expect(await screen.findByText("Ravi can now sign in.")).toBeTruthy();
 });
 
 test("the system page says what needs attention", async () => {

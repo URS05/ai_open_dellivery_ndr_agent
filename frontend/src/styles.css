@@ -76,7 +76,8 @@
     min-height: 2.75rem;
     min-width: 0;
     border: 1px solid var(--input);
-    border-radius: 0.6rem;
+    border-radius: var(--radius-md);
+    font-weight: 400;
     appearance: none;
     background: url("/chevron.svg") right 0.75rem center / 1rem no-repeat var(--card);
     padding: 0 2.25rem 0 0.75rem;

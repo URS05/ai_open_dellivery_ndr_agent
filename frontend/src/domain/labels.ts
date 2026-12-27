@@ -48,6 +48,12 @@ export const ROLES: Record<Role, string> = {
   admin: "Admin",
 };
 
+export const ROLE_HINTS: Record<Role, string> = {
+  operator: "Works their own and unassigned parcels",
+  supervisor: "Also assigns parcels and runs desk actions",
+  admin: "Also adds and disables people",
+};
+
 export const canSupervise = (role: Role) => role !== "operator";
 
 const EVENTS: Record<string, string> = {

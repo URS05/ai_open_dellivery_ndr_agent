@@ -2,7 +2,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -17,11 +17,12 @@ from app.conversation import (
     run_operation,
     say,
 )
-from app.db import BOOKED, Case, Operation, Sessions, now
+from app.db import BOOKED, Case, Message, Operation, Sessions, now
 from app.security import digest
 from app.tms import TMS, TMSError
 
 WAITING = ("awaiting_customer", "awaiting_confirmation")
+FINISHED = ("resolved", "closed", "opted_out")
 
 DELIVERY_CHECKS = 20
 
@@ -88,6 +89,17 @@ def check_deliveries(db: Session, make_tms=TMS) -> None:
             db.commit()
 
 
+def purge(db: Session, at: datetime | None = None) -> None:
+    cutoff = (at or now()) - timedelta(days=get_settings().retention_days)
+    finished = select(Case).where(
+        Case.status.in_(FINISHED), Case.created_at < cutoff, Case.tms_api_key != ""
+    )
+    for case in db.scalars(finished).all():
+        db.execute(delete(Message).where(Message.case_id == case.id))
+        case.draft, case.tms_api_key = {}, ""
+    db.commit()
+
+
 def ingest(db: Session, make_tms, api_key: str) -> None:
     tms, page = make_tms(api_key), 1
     while page:
@@ -103,7 +115,7 @@ def ingest(db: Session, make_tms, api_key: str) -> None:
 
 def tick() -> None:
     key = get_settings().tms_api_key
-    jobs = [follow_up, retry_opt_outs, check_deliveries]
+    jobs = [follow_up, retry_opt_outs, check_deliveries, purge]
     if key:
         jobs.insert(0, lambda db: ingest(db, TMS, key.get_secret_value()))
     for job in jobs:

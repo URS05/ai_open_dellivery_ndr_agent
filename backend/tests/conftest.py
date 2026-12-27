@@ -10,7 +10,6 @@ os.environ.update(
     CLOUDFLARE_API_TOKEN="",
     CLOUDFLARE_ACCOUNT_ID="",
     TMS_API_KEY="",
-    OPS_TOKEN="desk-token-for-tests",
 )
 
 import json
@@ -23,12 +22,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-from app import conversation, tms
+from app import conversation, tms, users
 from app.api import tms_factory
 from app.db import Base, get_db
 from app.main import app
+from app.security import issue
 
 TODAY = date(2026, 12, 21)
+
+
+def bearer(email: str) -> dict:
+    return {"Authorization": f"Bearer {issue({'u': email})}"}
+
+
+AUTH = bearer("admin@test.in")
 
 
 class Sandbox:
@@ -143,6 +150,11 @@ def client(sessions, make_tms):
         with sessions() as db:
             yield db
 
+    with sessions() as db:
+        users.create(db, "admin@test.in", "Asha Admin", "correct-horse-battery", "admin")
+        users.create(db, "ops@test.in", "Omar Operator", "correct-horse-battery", "operator")
+    for bucket in users.limiter.calls.values():
+        bucket.clear()
     app.dependency_overrides[get_db] = database
     app.dependency_overrides[tms_factory] = lambda: make_tms
     yield TestClient(app)
@@ -162,6 +174,7 @@ def chat(client, sandbox):
             return [m["text"] for m in client.post(path, json={"text": text}).json()["messages"]]
 
         send.id = conversation_id
+        send.token = issue({"c": conversation_id})
         send.opening = response.json()["messages"]
         return send
 

@@ -43,7 +43,7 @@ def test_replies_stay_within_the_brand_languages(client, chat, policy):
     policy({"Plum": {"languages": ["en", "hi"]}})
     send = chat()
     assert "Delivery on" in send("நாளை காலை")[0]
-    view = client.post(f"/api/chat/{send.id}/language", json={"language": "ta"}).json()
+    view = client.post(f"/api/chat/{send.token}/language", json={"language": "ta"}).json()
     assert view["language"] == "en"
     assert view["languages"] == ["en", "hi"]
 

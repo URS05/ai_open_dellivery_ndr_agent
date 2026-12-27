@@ -68,8 +68,8 @@ def record(case: Case, direction: str, text: str) -> None:
     case.messages.append(Message(direction=direction, text=text))
 
 
-def note(case: Case, kind: str) -> None:
-    case.events.append(Event(kind=kind))
+def note(case: Case, kind: str, actor: str = "Agent") -> None:
+    case.events.append(Event(kind=kind, actor=actor))
 
 
 def run_operation(db: Session, tms: TMS, case: Case, kind: str, body: dict) -> dict:

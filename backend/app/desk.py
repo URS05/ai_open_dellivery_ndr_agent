@@ -1,30 +1,21 @@
-import hmac
 from datetime import timedelta
 from statistics import median
-from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app import views
+from app import users, views
 from app.api import Db, Inbound
+from app.auth import Person, person
 from app.config import get_settings
 from app.conversation import note, opted_out, record
-from app.db import BOOKED, Case, Event, Message
+from app.db import BOOKED, Case, Event, Message, User
 from app.locking import locked
+from app.users import Me, Role, at_least
 
-
-def require_desk(authorization: Annotated[str, Header()] = "") -> None:
-    token = get_settings().ops_token
-    if not token:
-        raise HTTPException(404, "Not found")
-    expected = f"Bearer {token.get_secret_value()}"
-    if not hmac.compare_digest(authorization.encode(), expected.encode()):
-        raise HTTPException(401, "Sign in to use the desk")
-
-
-router = APIRouter(prefix="/api/ops", dependencies=[Depends(require_desk)])
+router = APIRouter(prefix="/api/ops", dependencies=[Depends(users.current_user)])
 BOARD_LIMIT = 500
 REACH_TARGET = timedelta(minutes=30)
 ENDINGS = ("opted_out", "closed_politely", "closed_by_desk")
@@ -89,45 +80,102 @@ def case_detail(case_id: str, db: Db) -> views.Detail:
     return views.detail(case)
 
 
-@router.post("/cases/{case_id}/takeover")
-def takeover(case_id: str, db: Db) -> views.Detail:
+class NewPerson(BaseModel):
+    email: str = Field(min_length=3, max_length=120)
+    name: str = Field(min_length=1, max_length=80)
+    password: str = Field(min_length=12, max_length=200)
+    role: Role
+
+
+class Assignment(BaseModel):
+    email: str
+
+
+def owned(case: Case, user: User) -> None:
+    if user.role == "operator" and case.assignee not in (None, user.email):
+        raise HTTPException(403, "A colleague has this case")
+
+
+def taken(case: Case, user: User) -> None:
+    owned(case, user)
+    if case.status != "human_takeover":
+        raise HTTPException(409, "Take over the conversation first")
+
+
+def saved(db: Session, case: Case, kind: str, user: User) -> views.Detail:
+    note(case, kind, user.name)
+    db.commit()
+    return views.detail(case)
+
+
+@router.get("/me")
+def me(user: Me) -> Person:
+    return person(user)
+
+
+@router.get("/users", dependencies=[at_least("supervisor")])
+def people(db: Db) -> list[Person]:
+    return [person(user) for user in db.scalars(select(User).order_by(User.name))]
+
+
+@router.post("/users", dependencies=[at_least("admin")])
+def add_person(body: NewPerson, db: Db) -> Person:
+    return person(users.create(db, body.email, body.name, body.password, body.role))
+
+
+@router.post("/users/{email}/disable", dependencies=[at_least("admin")])
+def disable(email: str, db: Db, user: Me) -> Person:
+    target = db.get(User, email.lower())
+    if not target or target.email == user.email:
+        raise HTTPException(409, "That account cannot be disabled")
+    target.active = False
+    db.commit()
+    return person(target)
+
+
+@router.post("/cases/{case_id}/assign")
+def assign(case_id: str, body: Assignment, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
+        owned(case, user)
+        if user.role == "operator" and body.email != user.email:
+            raise HTTPException(403, "Operators can only assign themselves")
+        if not db.get(User, body.email):
+            raise HTTPException(404, "No such person")
+        case.assignee = body.email
+        return saved(db, case, "assigned", user)
+
+
+@router.post("/cases/{case_id}/takeover")
+def takeover(case_id: str, db: Db, user: Me) -> views.Detail:
+    with locked(db, case_id) as case:
+        owned(case, user)
         if opted_out(db, case):
             raise HTTPException(409, "This customer opted out")
-        case.status = "human_takeover"
-        note(case, "taken_over")
-        db.commit()
-        return views.detail(case)
+        case.status, case.assignee = "human_takeover", user.email
+        return saved(db, case, "taken_over", user)
 
 
 @router.post("/cases/{case_id}/resume")
-def resume(case_id: str, db: Db) -> views.Detail:
+def resume(case_id: str, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
-        if case.status != "human_takeover":
-            raise HTTPException(409, "Take over before resuming")
+        taken(case, user)
         case.status = "awaiting_confirmation" if "pending" in case.draft else "awaiting_customer"
-        note(case, "handed_back")
-        db.commit()
-        return views.detail(case)
+        return saved(db, case, "handed_back", user)
 
 
 @router.post("/cases/{case_id}/messages")
-def reply(case_id: str, body: Inbound, db: Db) -> views.Detail:
+def reply(case_id: str, body: Inbound, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
-        if case.status != "human_takeover" or opted_out(db, case):
-            raise HTTPException(409, "Take over the conversation before sending")
+        taken(case, user)
+        if opted_out(db, case):
+            raise HTTPException(409, "This customer opted out")
         record(case, "outbound", body.text)
-        note(case, "desk_replied")
-        db.commit()
-        return views.detail(case)
+        return saved(db, case, "desk_replied", user)
 
 
 @router.post("/cases/{case_id}/close")
-def close(case_id: str, db: Db) -> views.Detail:
+def close(case_id: str, db: Db, user: Me) -> views.Detail:
     with locked(db, case_id) as case:
-        if case.status != "human_takeover":
-            raise HTTPException(409, "Take over before closing")
+        taken(case, user)
         case.status, case.outcome = "closed", "closed_by_desk"
-        note(case, "closed_by_desk")
-        db.commit()
-        return views.detail(case)
+        return saved(db, case, "closed_by_desk", user)

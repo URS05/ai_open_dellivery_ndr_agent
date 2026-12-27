@@ -12,7 +12,12 @@ class Settings(BaseSettings):
     tms_base_url: str = "https://d2fx6o52qv8n2b.cloudfront.net"
     tms_requests_per_minute: int = 28
     enable_eval_api: bool = False
-    ops_token: SecretStr | None = None
+    admin_email: str = ""
+    admin_password: SecretStr | None = None
+    session_hours: int = 12
+    chat_link_days: int = 7
+    chat_messages_per_minute: int = 20
+    retention_days: int = 90
     web_dir: str = "web"
     tms_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None

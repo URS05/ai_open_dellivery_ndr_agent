@@ -5,6 +5,8 @@ services:
       POSTGRES_USER: ndr
       POSTGRES_PASSWORD: ndr
       POSTGRES_DB: ndr
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "ndr"]
       interval: 2s
@@ -31,3 +33,5 @@ services:
     depends_on:
       api:
         condition: service_started
+volumes:
+  pgdata:

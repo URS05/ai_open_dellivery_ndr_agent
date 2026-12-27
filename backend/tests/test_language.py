@@ -3,9 +3,9 @@ from datetime import date
 import pytest
 
 from app.language import read
+from tests.conftest import AUTH
 
 TODAY = date(2026, 12, 28)
-AUTH = {"Authorization": "Bearer desk-token-for-tests"}
 
 
 @pytest.mark.parametrize(
@@ -49,7 +49,7 @@ def test_typing_a_language_request_switches_and_repeats_the_question(chat):
 
 def test_picking_a_language_sticks(client, chat):
     send = chat()
-    path = f"/api/chat/{send.id}/language"
+    path = f"/api/chat/{send.token}/language"
     view = client.post(path, json={"language": "ta"}).json()
     assert view["language"] == "ta"
     assert "STOP" in view["messages"][-1]["text"]
@@ -59,7 +59,7 @@ def test_picking_a_language_sticks(client, chat):
 
 def test_only_supported_languages_can_be_picked(client, chat):
     send = chat()
-    response = client.post(f"/api/chat/{send.id}/language", json={"language": "fr"})
+    response = client.post(f"/api/chat/{send.token}/language", json={"language": "fr"})
     assert response.status_code == 422
 
 
@@ -70,14 +70,14 @@ def test_switching_language_sends_nothing_when_the_agent_is_silent(client, chat,
         send("STOP")
     else:
         client.post(f"/api/ops/cases/{send.id}/takeover", headers=AUTH)
-    before = client.get(f"/api/chat/{send.id}").json()["messages"]
-    after = client.post(f"/api/chat/{send.id}/language", json={"language": "hi"}).json()
+    before = client.get(f"/api/chat/{send.token}").json()["messages"]
+    after = client.post(f"/api/chat/{send.token}/language", json={"language": "hi"}).json()
     assert after["messages"] == before
 
 
 def test_picking_the_same_language_does_not_repeat_the_question(client, chat):
     send = chat()
-    path = f"/api/chat/{send.id}/language"
+    path = f"/api/chat/{send.token}/language"
     first = client.post(path, json={"language": "hi"}).json()["messages"]
     again = client.post(path, json={"language": "hi"}).json()["messages"]
     assert again == first

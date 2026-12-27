@@ -29,17 +29,22 @@ class RateLimiter:
         self.calls: dict[str, deque[float]] = defaultdict(deque)
         self.lock = threading.Lock()
 
+    def delay(self, key: str, limit: int) -> float:
+        with self.lock:
+            calls, current = self.calls[key], time.monotonic()
+            while calls and current - calls[0] >= 60:
+                calls.popleft()
+            if len(calls) < limit:
+                calls.append(current)
+                return 0
+            return 60 - (current - calls[0])
+
+    def allow(self, key: str, limit: int) -> bool:
+        return not self.delay(key, limit)
+
     def wait(self, key: str, limit: int) -> None:
-        while True:
-            with self.lock:
-                calls, current = self.calls[key], time.monotonic()
-                while calls and current - calls[0] >= 60:
-                    calls.popleft()
-                if len(calls) < limit:
-                    calls.append(current)
-                    return
-                delay = 60 - (current - calls[0])
-            sleep(delay)
+        while pause := self.delay(key, limit):
+            sleep(pause)
 
 
 limiter = RateLimiter()

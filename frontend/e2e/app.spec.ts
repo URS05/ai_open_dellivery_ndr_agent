@@ -5,7 +5,7 @@ const TMS = process.env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net";
 const account = { email: process.env.ADMIN_EMAIL!, password: process.env.ADMIN_PASSWORD! };
 let auth: { authorization: string };
 let key: string;
-let events: { awb: string; reason_code: string; customer: { phone: string } }[] = [];
+let events: { awb: string; reason_code: string; customer: { phone: string; preferred_language: string | null } }[] = [];
 const used = new Set<string>();
 
 async function tms(request: APIRequestContext, method: "get" | "post", path: string, data?: object) {
@@ -31,7 +31,12 @@ test.beforeAll(async ({ playwright }) => {
 });
 
 async function start(request: APIRequestContext, reason: string) {
-  const event = events.find((e) => e.reason_code === reason && !used.has(e.customer.phone))!;
+  const event = events.find(
+    (e) =>
+      e.reason_code === reason &&
+      !used.has(e.customer.phone) &&
+      [null, "en"].includes(e.customer.preferred_language),
+  )!;
   used.add(event.customer.phone);
   const response = await request.post("/api/eval/conversations", {
     data: { awb: event.awb, tms_api_key: key },
@@ -58,10 +63,10 @@ async function say(page: Page, text: string, reply: RegExp) {
 
 async function accessible(page: Page) {
   const scan = await new AxeBuilder({ page }).analyze();
-  expect(scan.violations.map((v) => v.id)).toEqual([]);
+  expect(scan.violations.flatMap((v) => v.nodes.map((n) => `${v.id} ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}`))).toEqual([]);
   await page.setViewportSize({ width: 320, height: 700 });
   const overflow = () => document.documentElement.scrollWidth - window.innerWidth;
-  expect(await page.evaluate(overflow)).toBeLessThanOrEqual(0);
+  await expect.poll(() => page.evaluate(overflow), { timeout: 5000 }).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 800 });
 }
 
@@ -148,6 +153,16 @@ test("the desk signs in, takes over, replies and hands back", async ({ page, req
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
   await accessible(page);
+  for (const [name, heading] of [
+    ["Insights", "Insights"],
+    ["Team", "Team"],
+    ["System", "System"],
+  ]) {
+    await page.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("region").first()).toBeVisible();
+    await accessible(page);
+  }
   await page.goto(`/#/case/${id}`);
   await page.getByRole("button", { name: "Take over" }).click();
   await page.getByLabel("Reply to customer").fill("This is the desk.");

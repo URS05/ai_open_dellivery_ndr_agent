@@ -1,5 +1,6 @@
-import type { Summary } from "../api";
-import { LANGUAGES, REASONS } from "../words";
+import type { Summary } from "@/api";
+import { Input } from "@/components/ui/input";
+import { LANGUAGES, REASONS } from "@/words";
 
 export type Filter = { find: string; language: string; reason: string };
 
@@ -31,11 +32,12 @@ export function Filters({ value, onChange }: Props) {
     </select>
   );
   return (
-    <div className="filters" role="search">
-      <input
+    <div className="flex flex-wrap gap-2" role="search">
+      <Input
         type="search"
         aria-label="Find a parcel"
         placeholder="Parcel number or seller"
+        className="max-w-xs bg-card"
         value={value.find}
         onChange={(event) => onChange({ ...value, find: event.target.value })}
       />

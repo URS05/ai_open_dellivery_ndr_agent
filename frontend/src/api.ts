@@ -11,6 +11,7 @@ export type Summary = {
   outcome: string | null;
   lane: "needs_you" | "talking" | "booked" | "closed";
   opened_at: string;
+  assignee?: string | null;
 };
 
 export type Change = {
@@ -35,6 +36,29 @@ export type Numbers = {
   contacted_in_30_min: number;
   median_resolve_minutes: number | null;
   cost_per_booking_inr: number | null;
+  cost_per_rescue_inr: number | null;
+};
+
+export type Person = { email: string; name: string; role: string; active?: boolean };
+
+type Group = { name: string; total: number; booked: number };
+
+export type Report = {
+  funnel: Record<string, number>;
+  daily: { day: string; opened: number; booked: number; closed: number }[];
+  reasons: Group[];
+  languages: Group[];
+  variants: Group[];
+};
+
+export type Health = {
+  channel: string;
+  model_providers: string[];
+  unknown_writes: number;
+  failed_writes: number;
+  pending_opt_outs: number;
+  unsent_messages: number;
+  last_case_at: string | null;
 };
 
 export type ChatData = {

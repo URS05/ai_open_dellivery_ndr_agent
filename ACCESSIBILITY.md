@@ -24,6 +24,11 @@ Replies are short, plain and polite, in the customer's own language and script. 
 | Rescue board | No violations | No sideways scroll | Not yet | Not yet |
 | Parcel view | No violations | No sideways scroll | Not yet | Not yet |
 | Customer chat | No violations | No sideways scroll | Not yet | Not yet |
+| Insights | No violations | No sideways scroll | Not yet | Not yet |
+| Team | No violations | No sideways scroll | Not yet | Not yet |
+| System | No violations | No sideways scroll | Not yet | Not yet |
+
+Charts are hidden from assistive technology. The same numbers are given as text: a legend with counts and a table of the daily figures.
 
 Each interface pull request must update this table.
 

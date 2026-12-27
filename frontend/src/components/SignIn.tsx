@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { request, token } from "../api";
+import { request, token } from "@/api";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 
 export function SignIn({ onDone }: { onDone: () => void }) {
   const [email, setEmail] = useState("");
@@ -17,28 +20,39 @@ export function SignIn({ onDone }: { onDone: () => void }) {
     }
   }
   return (
-    <main className="signin">
-      <h1>Rescue board</h1>
-      <form onSubmit={submit}>
-        <label htmlFor="email">Email</label>
-        <input
-          id="email"
-          type="email"
-          autoComplete="username"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-        <label htmlFor="password">Password</label>
-        <input
-          id="password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        {failed && <p role="alert">Email or password is wrong.</p>}
-        <button type="submit">Sign in</button>
-      </form>
+    <main className="grid min-h-screen place-items-center p-4">
+      <Card className="rise w-full max-w-sm p-6">
+        <div>
+          <h1 className="text-2xl font-bold">Rescue board</h1>
+          <p className="text-sm text-muted-foreground">Failed deliveries, rescued before they return.</p>
+        </div>
+        <form onSubmit={submit} className="flex flex-col gap-2">
+          <label htmlFor="email">Email</label>
+          <Input
+            id="email"
+            type="email"
+            autoComplete="username"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+          <label htmlFor="password">Password</label>
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          {failed && (
+            <p role="alert" className="text-destructive">
+              Email or password is wrong.
+            </p>
+          )}
+          <Button type="submit" className="mt-2">
+            Sign in
+          </Button>
+        </form>
+      </Card>
     </main>
   );
 }

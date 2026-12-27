@@ -21,8 +21,7 @@ export function textLang(text: string, language: string) {
   return language === "hinglish" && !text.startsWith("Hello") ? "hi-Latn" : "en";
 }
 
-export function waiting(since: string, now = Date.now()) {
-  const minutes = Math.max(0, Math.round((now - Date.parse(since)) / 60000));
+export function span(minutes: number) {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 1440) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
   return `${Math.floor(minutes / 1440)} days`;
@@ -85,6 +84,9 @@ const EVENTS: Record<string, string> = {
   closed_politely: "Closed politely",
   opted_out: "Customer opted out",
   delivered: "Delivered",
+  assigned: "Owner changed",
+  called: "Customer called",
+  desk_action: "Desk ran an action",
 };
 
 const STEPS: Record<string, string> = {

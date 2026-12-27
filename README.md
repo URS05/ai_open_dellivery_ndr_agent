@@ -1,6 +1,10 @@
-# Dellivery NDR Rescue
+# Delivery Saathi
 
-Recovers failed cash on delivery shipments. It talks to the customer in English, Hinglish, Hindi or Tamil, confirms what they want, and writes the result back to the TMS without ever booking the same action twice.
+Recovers failed cash on delivery shipments. It talks to the customer in English, Hinglish, Hindi or Tamil, confirms what they want, and writes the result back to the TMS without ever booking the same action twice. Built for Dellivery's NDR rescue pilot.
+
+![Delivery Saathi control tower](docs/screenshots/overview.png)
+
+Parcels come from the TMS sandbox. The customer replies behind this screen were scripted, since the sandbox has no real customers.
 
 ## Quick start
 
@@ -70,10 +74,6 @@ npm run dev
 ## Interface
 
 A control tower for the day, a three pane inbox for the conversations, and pages for insights, the team and system health. Built with Tailwind CSS, shadcn/ui components, Recharts and Motion. The number counter is adapted from [Animata](https://github.com/codse/animata) (MIT). Animations stop when the system asks for reduced motion.
-
-![Control tower](docs/screenshots/overview.png)
-![Inbox](docs/screenshots/inbox.png)
-![Insights](docs/screenshots/insights.png)
 
 ## Hosting and testing
 

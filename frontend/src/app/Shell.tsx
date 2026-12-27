@@ -48,7 +48,7 @@ export function Shell({ page, children }: Props) {
           <span aria-hidden="true" className="grid size-8 place-items-center rounded-lg bg-[#7ee0b5] text-sidebar">
             <PackageCheck className="size-5" />
           </span>
-          Dellivery
+          Delivery Saathi
         </p>
         <nav aria-label="Desk" className="flex flex-wrap gap-1 md:mt-6 md:flex-col">
           {PAGES.map(([path, name, Icon]) => (

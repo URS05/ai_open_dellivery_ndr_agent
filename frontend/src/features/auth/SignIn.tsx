@@ -34,7 +34,7 @@ export function SignIn({ onDone }: { onDone: () => void }) {
       <section aria-label="About" className="flex flex-col justify-between gap-10 bg-sidebar p-8 text-white lg:p-14">
         <p className="flex items-center gap-2 text-lg font-extrabold">
           <PackageCheck aria-hidden="true" className="text-[#7ee0b5]" />
-          Dellivery
+          Delivery Saathi
         </p>
         <div>
           <p className="max-w-md text-4xl font-extrabold tracking-tight">

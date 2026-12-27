@@ -96,6 +96,9 @@ class TMS:
     def ndr(self, awb: str) -> dict | None:
         return next(iter(self.get("/v1/ndr", awb=awb)["data"]), None)
 
+    def open_deliveries(self, page: int) -> dict:
+        return self.get("/v1/ndr", status="open", page=page, per_page=50)
+
     def shipment(self, awb: str) -> dict:
         return self.get(f"/v1/shipments/{awb}")
 

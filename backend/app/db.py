@@ -37,6 +37,8 @@ class Case(Base):
     ndr_id: Mapped[str] = mapped_column(String(64))
     awb: Mapped[str] = mapped_column(String(64), index=True)
     reason_code: Mapped[str] = mapped_column(String(40))
+    brand: Mapped[str] = mapped_column(String(64))
+    cod_amount: Mapped[int] = mapped_column()
     contact_hash: Mapped[str] = mapped_column(String(64), index=True)
     tms_api_key: Mapped[str] = mapped_column(Encrypted)
     language: Mapped[str] = mapped_column(String(8), default="en")

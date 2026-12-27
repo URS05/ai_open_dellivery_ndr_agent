@@ -8,10 +8,11 @@ Recovers failed cash on delivery shipments. It talks to the customer in English,
 cp .env.example .env
 sed -i.bak "s/^APP_SECRET=.*/APP_SECRET=$(openssl rand -hex 32)/" .env && rm .env.bak
 sed -i.bak "s/^ENABLE_EVAL_API=.*/ENABLE_EVAL_API=true/" .env && rm .env.bak
+sed -i.bak "s/^OPS_TOKEN=.*/OPS_TOKEN=$(openssl rand -hex 16)/" .env && rm .env.bak
 docker compose up --build
 ```
 
-API documentation is at http://localhost:8000/docs.
+The desk is at http://localhost:8000 and asks for `OPS_TOKEN`. Open a parcel to copy its customer chat link. API documentation is at http://localhost:8000/docs.
 
 Optional settings in `.env`: `GEMINI_API_KEY` lets Gemini read messages the rules cannot, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
 
@@ -37,13 +38,19 @@ uv sync
 uv run pytest
 uv run ruff check .
 uv run python -m app.evaluate
+
+cd ../frontend
+npm install
+npm test
+npm run dev
 ```
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `backend/app` | API, conversation rules and TMS client |
+| `backend/app` | API, conversation rules, worker and TMS client |
+| `frontend/src` | Rescue board, parcel view and customer chat |
 | `backend/migrations` | Database migrations |
 | `backend/tests` | Unit, integration and contract tests |
 | `docs` | Architecture and decisions |

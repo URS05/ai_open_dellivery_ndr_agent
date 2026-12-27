@@ -32,6 +32,8 @@ def predict(db: Session, row: dict) -> tuple[str, OfflineTMS]:
         "ndr_id": row["conversation_id"],
         "awb": row["conversation_id"],
         "reason_code": row["reason_code"],
+        "brand": row["brand"],
+        "cod_amount": 0,
         "customer": {},
         "address": {"city": row["city"]},
     }

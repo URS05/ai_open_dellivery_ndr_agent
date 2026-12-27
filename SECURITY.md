@@ -15,10 +15,14 @@ Use **Security, then Report a vulnerability** on the GitHub repository. Do not o
 | Writes | Customer confirmation, stable idempotency keys and state checks before any retry |
 | Model privacy | Address conversations and messages with a pincode or landmark are never sent. Long digit runs are redacted |
 | Model authority | Output is schema checked and can never confirm a write |
+| Desk | Bearer token compared in constant time. The desk is off when `OPS_TOKEN` is empty |
+| Browser | Content security policy, no referrer and no content sniffing. Message text is rendered as text |
 | Opt out | Stored before the TMS is called and checked before every reply |
 
 ## Known limits
 
+- A customer chat link is a bearer link. Anyone holding it can read that conversation and confirm changes. It does not expire.
+- The desk has one shared token, so actions are not attributed to a person and there are no roles.
 - Free text sent to Gemini can still contain names or street words. Use a paid tier key.
 - Evaluator routes have no user login. A caller needs the TMS key to start a conversation and the random conversation id to continue it. Keep them disabled outside testing.
 - There is no inbound rate limit yet. Place the service behind a gateway that provides one.

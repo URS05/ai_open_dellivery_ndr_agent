@@ -1,0 +1,98 @@
+from datetime import datetime
+
+from pydantic import BaseModel
+
+from app.conversation import REPLIES, opted_out
+from app.db import Case
+
+BOOKED = ("reattempt", "address_update", "prepaid")
+
+
+class MessageView(BaseModel):
+    direction: str
+    text: str
+    at: datetime
+
+
+class Summary(BaseModel):
+    id: str
+    awb_tail: str
+    brand: str
+    cod_amount: int
+    reason_code: str
+    language: str
+    status: str
+    outcome: str | None
+    lane: str
+    opened_at: datetime
+
+
+class Detail(Summary):
+    messages: list[MessageView]
+    change: dict | None
+
+
+class ChatView(BaseModel):
+    awb_tail: str
+    brand: str
+    language: str
+    messages: list[MessageView]
+    suggestions: list[str]
+
+
+def lane(case: Case) -> str:
+    if case.status in ("human_review", "human_takeover"):
+        return "needs_you"
+    if case.status.startswith("awaiting"):
+        return "talking"
+    return "booked" if case.outcome in BOOKED else "closed"
+
+
+def messages(case: Case) -> list[MessageView]:
+    return [MessageView(direction=m.direction, text=m.text, at=m.created_at) for m in case.messages]
+
+
+def summary(case: Case) -> Summary:
+    return Summary(
+        id=case.id,
+        awb_tail=case.awb[-4:],
+        brand=case.brand,
+        cod_amount=case.cod_amount,
+        reason_code=case.reason_code,
+        language=case.language,
+        status=case.status,
+        outcome=case.outcome,
+        lane=lane(case),
+        opened_at=case.created_at,
+    )
+
+
+def change(case: Case) -> dict | None:
+    if pending := case.draft.get("pending"):
+        return {"kind": pending["kind"], "details": pending["body"], "state": "awaiting_yes"}
+    if done := case.draft.get("change"):
+        return {"kind": done["kind"], "details": done["body"], "state": done["state"]}
+    return None
+
+
+def detail(case: Case) -> Detail:
+    return Detail(**summary(case).model_dump(), messages=messages(case), change=change(case))
+
+
+def suggestions(case: Case) -> str | None:
+    if case.status == "awaiting_confirmation":
+        return "confirm"
+    if case.status != "awaiting_customer" or case.draft.get("asking"):
+        return None
+    return {"ADDRESS_ISSUE": None, "COD_NOT_READY": "cod"}.get(case.reason_code, "schedule")
+
+
+def chat(db, case: Case) -> ChatView:
+    kind = None if opted_out(db, case) else suggestions(case)
+    return ChatView(
+        awb_tail=case.awb[-4:],
+        brand=case.brand,
+        language=case.language,
+        messages=messages(case),
+        suggestions=REPLIES[case.language]["chips"][kind] if kind else [],
+    )

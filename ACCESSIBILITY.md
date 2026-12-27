@@ -19,7 +19,13 @@ Replies are short, plain and polite, in the customer's own language and script. 
 
 ## Status
 
-No interface has shipped yet. Each interface pull request must report an automated scan and a manual keyboard and screen reader check.
+| Screen | axe scan | 320 pixel reflow | Manual keyboard | Screen reader |
+|---|---|---|---|---|
+| Rescue board | No violations | No sideways scroll | Not yet | Not yet |
+| Parcel view | No violations | No sideways scroll | Not yet | Not yet |
+| Customer chat | No violations | No sideways scroll | Not yet | Not yet |
+
+Each interface pull request must update this table.
 
 ## Reporting a barrier
 

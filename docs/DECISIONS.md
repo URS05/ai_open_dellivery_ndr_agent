@@ -8,11 +8,17 @@
 | Rate limiter kept in process memory | The API and worker each limit themselves and both honour `Retry-After` | Combined traffic on one key is rejected often |
 | Reconcile by reading the shipment | The TMS has no operation status endpoint | It adds one |
 | TMS key stored encrypted per conversation | Later turns must write back and only the first request carries the key | Tenants are registered up front |
+| Board that sorts by who has to act, not a chart dashboard | The desk job is to clear parcels before the courier run | The operations lead needs trends |
+| Plain CSS with a few tokens | Three screens do not need a component library | Shared controls multiply |
+| Screens poll every 3 seconds | Simpler than a server stream | Many desks watch at once |
 | Turn lock held as a lease column | Works across processes on any database | Turns need queueing instead of rejection |
 
 ## Not built yet
 
-- Operations console and customer chat page
+- Named operators, roles and an audit timeline
+- Confirmed delivery tracking, resolution time and cost per rescue
+- Board paging beyond 500 parcels
+- Brand settings
 
 ## Measured baseline
 

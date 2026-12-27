@@ -14,6 +14,8 @@ flowchart LR
 
 | Module | Responsibility |
 |---|---|
+| `desk.py`, `chat.py`, `views.py` | Desk and customer chat APIs and what each may see |
+| `frontend/src` | Three screens sharing one transcript and composer |
 | `api.py` | Evaluator contract and one turn at a time per conversation |
 | `conversation.py` | Decides the reply and the permitted action |
 | `language.py` | Reads language, intent, date, slot and address from a message |

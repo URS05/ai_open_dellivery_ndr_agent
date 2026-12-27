@@ -6,8 +6,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.conversation import claim, open_case, opted_out, release, take_turn
-from app.db import Case, get_db
+from app.conversation import open_case, opted_out, take_turn
+from app.db import get_db
+from app.locking import locked
 from app.security import digest
 from app.tms import TMS, TMSRejected, TMSUnavailable
 
@@ -85,14 +86,6 @@ def message(
     db: Db,
     make_tms: MakeTMS,
 ):
-    case = claim(db, conversation_id)
-    if not case:
-        if db.get(Case, conversation_id):
-            raise HTTPException(409, "A message is already being processed")
-        raise HTTPException(404, "Conversation not found")
-    try:
+    with locked(db, conversation_id) as case:
         replies = take_turn(db, make_tms(case.tms_api_key), case, body.text)
-    finally:
-        db.rollback()
-        release(db, case)
     return Turn(messages=texts(replies))

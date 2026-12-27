@@ -7,6 +7,7 @@ os.environ.update(
     TMS_REQUESTS_PER_MINUTE="100000",
     GEMINI_API_KEY="",
     TMS_API_KEY="",
+    OPS_TOKEN="desk-token-for-tests",
 )
 
 import json
@@ -97,6 +98,8 @@ class Sandbox:
             "ndr_id": f"NDR-{awb}",
             "awb": awb,
             "reason_code": self.reasons[awb],
+            "brand": "Plum",
+            "cod_amount": 749,
             "customer": {"phone": self.phones[awb], "preferred_language": None},
             "address": self.shipments[awb]["address"],
         }

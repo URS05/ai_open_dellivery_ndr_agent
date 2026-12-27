@@ -1,8 +1,50 @@
-# Dellivery NDR rescue: pilot pack (v1.1) (India AI Open, Round 2, FDE Build)
+# Dellivery NDR Rescue
 
-- client_brief.md: what Dellivery wants and the constraints.
-- kickoff_transcript.md: the kick-off call. Messy, like real ones.
-- ndr_events.jsonl: 2,000 NDR events as the TMS sandbox seeds them.
-- sample_conversations.jsonl: 300 customer conversations (English, Hindi, Hinglish, Tamil) with the gold outcome for each, for your eval harness. customer_turns are what the customer writes, in order; an empty list means the customer never replies.
+Recovers failed cash on delivery shipments. It talks to the customer in English, Hinglish, Hindi or Tamil, confirms what they want, and writes the result back to the TMS without ever booking the same action twice.
 
-TMS sandbox: https://d2fx6o52qv8n2b.cloudfront.net (docs at /). Create a key with POST /v1/sandbox/tenants. Each key gets its own copy of these 2,000 NDR events, with its own AWB and NDR id prefix and fresh attempt times.
+## Quick start
+
+```bash
+cp .env.example .env
+sed -i.bak "s/^APP_SECRET=.*/APP_SECRET=$(openssl rand -hex 32)/" .env && rm .env.bak
+sed -i.bak "s/^ENABLE_EVAL_API=.*/ENABLE_EVAL_API=true/" .env && rm .env.bak
+docker compose up --build
+```
+
+API documentation is at http://localhost:8000/docs.
+
+## Try a conversation
+
+Create a sandbox key with `POST /v1/sandbox/tenants` on the TMS, pick an AWB from `GET /v1/ndr`, then:
+
+```bash
+curl -s localhost:8000/api/eval/conversations \
+  -H 'content-type: application/json' \
+  -d '{"awb": "<awb>", "tms_api_key": "<key>"}'
+
+curl -s localhost:8000/api/eval/conversations/<conversation_id>/messages \
+  -H 'content-type: application/json' \
+  -d '{"text": "tomorrow evening please"}'
+```
+
+## Development
+
+```bash
+cd backend
+uv sync
+uv run pytest
+uv run ruff check .
+uv run python -m app.evaluate
+```
+
+## Layout
+
+| Path | Contents |
+|---|---|
+| `backend/app` | API, conversation rules and TMS client |
+| `backend/migrations` | Database migrations |
+| `backend/tests` | Unit, integration and contract tests |
+| `docs` | Architecture and decisions |
+| `problem` | Client brief and supplied data |
+
+See [CONTRIBUTING](CONTRIBUTING.md), [SECURITY](SECURITY.md), [ACCESSIBILITY](ACCESSIBILITY.md), [architecture](docs/ARCHITECTURE.md) and [decisions](docs/DECISIONS.md).

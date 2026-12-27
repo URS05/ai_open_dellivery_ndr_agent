@@ -73,3 +73,11 @@ def test_switching_language_sends_nothing_when_the_agent_is_silent(client, chat,
     before = client.get(f"/api/chat/{send.id}").json()["messages"]
     after = client.post(f"/api/chat/{send.id}/language", json={"language": "hi"}).json()
     assert after["messages"] == before
+
+
+def test_picking_the_same_language_does_not_repeat_the_question(client, chat):
+    send = chat()
+    path = f"/api/chat/{send.id}/language"
+    first = client.post(path, json={"language": "hi"}).json()["messages"]
+    again = client.post(path, json={"language": "hi"}).json()["messages"]
+    assert again == first

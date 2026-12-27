@@ -213,7 +213,9 @@ def pick_language(case: Case, language: str) -> None:
 def set_language(db: Session, case: Case, language: str) -> None:
     pick_language(case, language)
     if case.status != "human_takeover" and not opted_out(db, case):
-        record(case, "outbound", current_question(case))
+        question = current_question(case)
+        if not case.messages or case.messages[-1].text != question:
+            record(case, "outbound", question)
     db.commit()
 
 

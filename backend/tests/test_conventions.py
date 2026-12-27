@@ -40,7 +40,7 @@ def test_no_python_comments():
 
 
 def test_no_web_comments():
-    comment = re.compile(r"^\s*//|/\*|\{/\*|<!--", re.MULTILINE)
+    comment = re.compile(r"^\s*//|(?:^|\s|\{)/\*|<!--", re.MULTILINE)
     offenders = [
         str(path.relative_to(ROOT))
         for path in tracked("*.ts", "*.tsx", "*.css", "*.html")

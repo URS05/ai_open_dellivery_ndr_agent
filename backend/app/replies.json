@@ -30,7 +30,7 @@
     "morning": "morning",
     "afternoon": "afternoon",
     "evening": "evening",
-    "reminder": "We are still waiting to hear from you about your parcel. Reply with a day and time, or STOP to stop messages.",
+    "reminder": "We are still waiting for your reply about your parcel. Reply STOP to stop messages.",
     "chips": {
       "confirm": [
         "Yes",
@@ -78,7 +78,7 @@
     "morning": "subah",
     "afternoon": "dopahar",
     "evening": "shaam",
-    "reminder": "Aapke parcel ke liye hum aapke jawab ka intezaar kar rahe hain. Din aur time batayein, ya STOP likhein.",
+    "reminder": "Aapke parcel ke liye hum aapke jawab ka intezaar kar rahe hain. Message band karne ke liye STOP likhein.",
     "chips": {
       "confirm": [
         "Haan",
@@ -126,7 +126,7 @@
     "morning": "सुबह",
     "afternoon": "दोपहर",
     "evening": "शाम",
-    "reminder": "आपके पार्सल के लिए हमें आपके जवाब का इंतज़ार है। दिन और समय बताएँ, या STOP लिखें।",
+    "reminder": "आपके पार्सल के लिए हमें आपके जवाब का इंतज़ार है। संदेश बंद करने के लिए STOP लिखें।",
     "chips": {
       "confirm": [
         "हाँ",
@@ -174,7 +174,7 @@
     "morning": "காலை",
     "afternoon": "மதியம்",
     "evening": "மாலை",
-    "reminder": "உங்கள் பார்சல் குறித்த பதிலுக்காக காத்திருக்கிறோம். நாள் மற்றும் நேரத்தை அனுப்பவும், அல்லது STOP என அனுப்பவும்.",
+    "reminder": "உங்கள் பார்சல் குறித்த பதிலுக்காக காத்திருக்கிறோம். செய்திகளை நிறுத்த STOP என அனுப்பவும்.",
     "chips": {
       "confirm": [
         "ஆம்",

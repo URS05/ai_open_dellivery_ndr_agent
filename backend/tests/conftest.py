@@ -6,6 +6,9 @@ os.environ.update(
     ENABLE_EVAL_API="true",
     TMS_REQUESTS_PER_MINUTE="100000",
     GEMINI_API_KEY="",
+    NVIDIA_API_KEY="",
+    CLOUDFLARE_API_TOKEN="",
+    CLOUDFLARE_ACCOUNT_ID="",
     TMS_API_KEY="",
     OPS_TOKEN="desk-token-for-tests",
 )

@@ -1,0 +1,266 @@
+import hashlib
+import json
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db import Case, Message, Operation, OptOut
+from app.language import Reading, read
+from app.tms import TMS, TMSRejected, TMSUnavailable
+
+REPLIES = json.loads((Path(__file__).parent / "replies.json").read_text())
+IST = timezone(timedelta(hours=5, minutes=30))
+MAX_UNCLEAR = 3
+ADDRESS_FIELDS = ("line1", "landmark", "pincode")
+OUTCOMES = {
+    "reattempt": "reattempt",
+    "address": "address_update",
+    "payment-mode": "prepaid",
+    "rto": "rto",
+}
+DONE = {
+    "reattempt": "done_reattempt",
+    "address": "done_address",
+    "payment-mode": "done_prepaid",
+    "rto": "done_rto",
+}
+
+
+def today_ist() -> date:
+    return datetime.now(IST).date()
+
+
+def deliverable(day: date, today: date) -> bool:
+    return today <= day <= today + timedelta(3) and day.weekday() != 6
+
+
+def say(case: Case, key: str, **values) -> str:
+    replies = REPLIES[case.language]
+    if "slot" in values:
+        values["slot"] = replies[values["slot"]]
+    if "date" in values:
+        values["date"] = date.fromisoformat(values["date"]).strftime("%d-%m-%Y")
+    return replies[key].format(**values)
+
+
+def record(case: Case, direction: str, text: str) -> None:
+    case.messages.append(Message(direction=direction, text=text))
+
+
+def run_operation(db: Session, tms: TMS, case: Case, kind: str, body: dict) -> dict:
+    payload = json.dumps([case.tenant, case.id, kind, body], sort_keys=True)
+    key = hashlib.sha256(payload.encode()).hexdigest()
+    operation = db.get(Operation, key)
+    resume = operation is not None
+    if not operation:
+        operation = Operation(key=key, case_id=case.id, kind=kind)
+        db.add(operation)
+    db.commit()
+    try:
+        shipment = tms.write(kind, case.awb, body, key, resume=resume)
+    except TMSRejected:
+        operation.status = "failed"
+        db.commit()
+        raise
+    except TMSUnavailable:
+        operation.status = "unknown"
+        db.commit()
+        raise
+    operation.status = "succeeded"
+    db.commit()
+    return shipment
+
+
+def opted_out(db: Session, case: Case) -> bool:
+    return db.get(OptOut, (case.tenant, case.contact_hash)) is not None
+
+
+def opt_out(db: Session, tms: TMS, case: Case) -> str:
+    db.add(OptOut(tenant=case.tenant, contact_hash=case.contact_hash))
+    case.status, case.outcome = "opted_out", "opt_out"
+    db.commit()
+    try:
+        run_operation(db, tms, case, "opt-out", {})
+    except (TMSRejected, TMSUnavailable):
+        pass
+    return say(case, "opted_out")
+
+
+def ask(case: Case, key: str, **draft) -> str:
+    kept = {k: v for k, v in case.draft.items() if k not in ("pending", "asking")}
+    case.draft = {**kept, **draft}
+    case.status = "awaiting_customer"
+    return say(case, key)
+
+
+def next_question(case: Case) -> str:
+    return ask(case, "ask_line1" if case.reason_code == "ADDRESS_ISSUE" else "ask_date")
+
+
+def propose(case: Case, kind: str, body: dict) -> str:
+    case.draft = {**case.draft, "pending": {"kind": kind, "body": body}}
+    case.status = "awaiting_confirmation"
+    if kind == "reattempt":
+        return say(case, "confirm_reattempt", **body)
+    if kind == "address":
+        address = ", ".join(body[field] for field in ADDRESS_FIELDS)
+        return say(case, "confirm_address", address=address)
+    return say(case, "confirm_rto" if kind == "rto" else "confirm_prepaid")
+
+
+def confirm(db: Session, tms: TMS, case: Case, today: date) -> str:
+    pending = case.draft["pending"]
+    kind, body = pending["kind"], pending["body"]
+    if kind == "reattempt" and not deliverable(date.fromisoformat(body["date"]), today):
+        return ask(case, "ask_date")
+    try:
+        shipment = run_operation(db, tms, case, kind, body)
+    except (TMSRejected, TMSUnavailable):
+        case.status = "human_review"
+        return say(case, "unavailable")
+    case.status, case.outcome = "resolved", OUTCOMES[kind]
+    values = body if kind == "reattempt" else {}
+    if kind == "payment-mode":
+        link = shipment.get("payment_link")
+        if not link:
+            case.status = "human_review"
+            return say(case, "unavailable")
+        values = {"link": link}
+    return say(case, DONE[kind], **values)
+
+
+def address_fields(case: Case, reading: Reading, text: str) -> dict:
+    found = {f: getattr(reading, f) for f in ADDRESS_FIELDS if getattr(reading, f)}
+    anchored = reading.pincode or reading.landmark
+    if not anchored and (case.reason_code != "ADDRESS_ISSUE" or reading.day or reading.slot):
+        found.pop("line1", None)
+    if not found and case.draft.get("asking") == "landmark":
+        if not (reading.intents or reading.question):
+            found = {"landmark": text.strip()}
+    return found
+
+
+def collect_address(tms: TMS, case: Case, reading: Reading, text: str) -> str | None:
+    found = address_fields(case, reading, text)
+    if not found:
+        return None
+    address = {**case.draft.get("address", {}), **found}
+    if "pincode" in found and not tms.serviceable(found["pincode"]):
+        del address["pincode"]
+        return ask(case, "unserviceable", address=address)
+    missing = next((f for f in ADDRESS_FIELDS if f not in address), None)
+    if missing:
+        return ask(case, f"ask_{missing}", address=address, asking=missing)
+    case.draft = {**case.draft, "address": address}
+    return propose(case, "address", {**address, "city": case.draft["city"]})
+
+
+def collect_schedule(case: Case, reading: Reading, today: date) -> str | None:
+    if not (reading.day or reading.slot):
+        return None
+    if reading.question and not reading.slot:
+        return None
+    day = reading.day.isoformat() if reading.day else case.draft.get("date")
+    slot = reading.slot or case.draft.get("slot")
+    if day and not deliverable(date.fromisoformat(day), today):
+        return ask(case, "ask_date", date=None, slot=slot)
+    if not day or not slot:
+        return ask(case, "ask_slot" if day else "ask_date", date=day, slot=slot)
+    case.draft = {**case.draft, "date": day, "slot": slot}
+    return propose(case, "reattempt", {"date": day, "slot": slot})
+
+
+def clarify(case: Case) -> str:
+    unclear = case.draft.get("unclear", 0) + 1
+    case.draft = {**case.draft, "unclear": unclear}
+    if unclear >= MAX_UNCLEAR:
+        case.status = "human_review"
+        return say(case, "handoff")
+    return say(case, "clarify")
+
+
+def decide(
+    db: Session, tms: TMS, case: Case, text: str, reading: Reading, today: date
+) -> str | None:
+    intents = reading.intents
+    if opted_out(db, case):
+        return None
+    if "stop" in intents:
+        return opt_out(db, tms, case)
+    if case.status in ("resolved", "closed"):
+        return say(case, "already_done")
+    if "abuse" in intents:
+        case.status, case.outcome = "closed", "close_politely"
+        return say(case, "closing")
+    if case.status == "human_review":
+        return say(case, "handoff")
+    if "discount" in intents:
+        case.outcome = "no_promise"
+        return say(case, "no_offer")
+    pending = case.draft.get("pending")
+    changes = reading.day or reading.slot or reading.pincode or reading.line1
+    if pending and "yes" in intents and "no" not in intents and not changes:
+        return confirm(db, tms, case, today)
+    if "refusal" in intents and not (reading.day and reading.slot):
+        return propose(case, "rto", {"reason": "Customer declined the shipment"})
+    if reply := collect_address(tms, case, reading, text):
+        return reply
+    if reply := collect_schedule(case, reading, today):
+        return reply
+    if "prepaid" in intents:
+        return propose(case, "payment-mode", {"mode": "prepaid"})
+    if pending and "no" in intents:
+        if pending["kind"] == "rto":
+            return next_question(case)
+        case.draft = {"city": case.draft["city"]}
+        case.status = "awaiting_customer"
+        return clarify(case)
+    if not pending and "yes" in intents:
+        return next_question(case)
+    if reading.question:
+        case.outcome = "redirect"
+        return say(case, "redirect")
+    return clarify(case)
+
+
+def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None = None) -> list[str]:
+    today = today or today_ist()
+    reading = read(text, today)
+    case.language = reading.language or case.language
+    record(case, "inbound", text)
+    db.commit()
+    try:
+        reply = decide(db, tms, case, text, reading, today)
+    except TMSUnavailable:
+        case.status = "human_review"
+        reply = say(case, "unavailable")
+    if reply:
+        record(case, "outbound", reply)
+    db.commit()
+    return [reply] if reply else []
+
+
+def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: str) -> Case:
+    case = db.scalar(select(Case).where(Case.tenant == tenant, Case.ndr_id == ndr["ndr_id"]))
+    if case:
+        case.tms_api_key = api_key
+        return case
+    case = Case(
+        tenant=tenant,
+        ndr_id=ndr["ndr_id"],
+        awb=ndr["awb"],
+        reason_code=ndr["reason_code"],
+        contact_hash=contact_hash,
+        tms_api_key=api_key,
+        language=ndr["customer"].get("preferred_language") or "en",
+        draft={"city": ndr["address"]["city"]},
+    )
+    if case.language not in REPLIES:
+        case.language = "en"
+    db.add(case)
+    db.flush()
+    if not opted_out(db, case):
+        record(case, "outbound", say(case, f"open_{case.reason_code}"))
+    return case

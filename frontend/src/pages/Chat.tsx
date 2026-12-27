@@ -28,9 +28,9 @@ export function Chat({ id }: { id: string }) {
           value={data.language}
           onChange={(event) => post("language", { language: event.target.value })}
         >
-          {Object.entries(LANGUAGE_NAMES).map(([code, name]) => (
+          {(data.languages ?? Object.keys(LANGUAGE_NAMES)).map((code) => (
             <option key={code} value={code} lang={langTag(code)}>
-              {name}
+              {LANGUAGE_NAMES[code]}
             </option>
           ))}
         </select>

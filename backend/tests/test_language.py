@@ -81,3 +81,16 @@ def test_picking_the_same_language_does_not_repeat_the_question(client, chat):
     first = client.post(path, json={"language": "hi"}).json()["messages"]
     again = client.post(path, json={"language": "hi"}).json()["messages"]
     assert again == first
+
+
+@pytest.mark.parametrize(
+    "ending",
+    ["pin 411021", "pincode 41102", "PIN: 4110211", "पिनकोड 80001", "பின்கோடு 64101", "40002"],
+)
+def test_pincode_text_never_ends_up_in_the_street_line(ending):
+    reading = read(f"Address galat hai. House 14, 2nd Cross, Kamaraj Nagar, {ending}", TODAY)
+    assert reading.line1 == "House 14, 2nd Cross, Kamaraj Nagar"
+
+
+def test_a_street_name_containing_pin_is_kept():
+    assert read("Flat 2, Pine Road, pin 560038", TODAY).line1 == "Flat 2, Pine Road"

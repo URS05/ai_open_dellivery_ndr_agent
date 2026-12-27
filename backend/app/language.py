@@ -173,6 +173,12 @@ LANDMARK = re.compile(
 
 PINCODE = re.compile(r"(?<!\d)\d{6}(?!\d)")
 
+PINCODE_TEXT = re.compile(
+    r"(?:\b(?:pin ?code|pin)\b|पिन ?कोड|பின்கோடு)\s*(?:is\b)?\s*[:\-]?\s*\d*"
+    r"|(?<=,)\s*\d{4,8}(?=\s*(?:,|$))",
+    re.IGNORECASE,
+)
+
 ADDRESS_LEAD = re.compile(
     r"^(?:.*?(?:it is|correct address is|address is|address:|सही पता|पता|முகவரி)\s*[:\-]?\s*)",
     re.IGNORECASE,
@@ -223,13 +229,13 @@ def find_day(text: str, today: date) -> date | None:
 def find_address(text: str) -> tuple[str | None, str | None]:
     sentences = re.split(r"(?<=[.।!?])\s+", text)
     address = " ".join(s for s in sentences if re.search(r"\d", s))
-    address = ADDRESS_LEAD.sub("", PINCODE.sub("", address))
+    address = ADDRESS_LEAD.sub("", PINCODE.sub("", PINCODE_TEXT.sub("", address)))
     landmark, parts = None, []
     for part in (p.strip(" .।-") for p in address.split(",")):
         if match := LANDMARK.search(part):
             landmark = (match["after"] or match["before"]).strip()
             part = part[: match.start()].strip()
-        if part and not re.fullmatch(r"(?i)(pin ?code|पिन ?कोड|பின்கோடு)\s*:?", part):
+        if part:
             parts.append(part)
     line1 = ", ".join(parts)
     return (line1 if re.search(r"\d", line1) else None), landmark

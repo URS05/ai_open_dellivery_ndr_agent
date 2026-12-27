@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app import api, chat, desk
+from app import api, brands, chat, desk
 from app.config import get_settings
 
 SECURITY_HEADERS = {
@@ -14,6 +14,7 @@ SECURITY_HEADERS = {
     "X-Content-Type-Options": "nosniff",
 }
 
+brands.load()
 app = FastAPI(title="Dellivery NDR Rescue", version="0.1.0")
 for module in (api, desk, chat):
     app.include_router(module.router)

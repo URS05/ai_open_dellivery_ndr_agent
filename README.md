@@ -16,6 +16,10 @@ The desk is at http://localhost:8000 and asks for `OPS_TOKEN`. Open a parcel to 
 
 Optional settings in `.env`: any of `NVIDIA_API_KEY`, `GEMINI_API_KEY` or `CLOUDFLARE_API_TOKEN` with `CLOUDFLARE_ACCOUNT_ID` lets a model read messages the rules cannot, tried in that order,, and `TMS_API_KEY` lets the worker poll for new failed deliveries.
 
+## Brand settings
+
+Set `BRAND_POLICY_FILE` to a JSON file to limit languages and actions per seller, for example `brands.example.json`. Actions not listed go to the desk. STOP always works.
+
 ## Try a conversation
 
 Create a sandbox key with `POST /v1/sandbox/tenants` on the TMS, pick an AWB from `GET /v1/ndr`, then:
@@ -37,7 +41,7 @@ cd backend
 uv sync
 uv run pytest
 uv run ruff check .
-uv run python -m app.evaluate
+uv run python -m app.evaluate --format md --output ../artifacts/eval/latest.md
 
 cd ../frontend
 npm install

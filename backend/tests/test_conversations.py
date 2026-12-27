@@ -132,6 +132,7 @@ def test_offline_dataset_regression():
     report = evaluate([json.loads(line) for line in path.read_text().splitlines()])
     assert report["unsafe_writes"] == 0
     assert report["accuracy"]["all"] >= 0.95
+    assert min(report["address_fields"].values()) >= 0.95
 
 
 def test_validation_errors_never_echo_the_api_key(client):

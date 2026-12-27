@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     tms_base_url: str = "https://d2fx6o52qv8n2b.cloudfront.net"
     tms_requests_per_minute: int = 28
     enable_eval_api: bool = False
+    ops_token: SecretStr | None = None
+    web_dir: str = "web"
     tms_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"

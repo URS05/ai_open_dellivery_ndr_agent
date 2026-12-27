@@ -1,11 +1,30 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
-from app.api import router
+from app import api, chat, desk
+from app.config import get_settings
+
+SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+}
 
 app = FastAPI(title="Dellivery NDR Rescue", version="0.1.0")
-app.include_router(router)
+for module in (api, desk, chat):
+    app.include_router(module.router)
+
+
+@app.middleware("http")
+async def secure(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path not in ("/docs", "/redoc"):
+        response.headers.update(SECURITY_HEADERS)
+    return response
 
 
 @app.exception_handler(RequestValidationError)
@@ -17,3 +36,7 @@ def invalid_request(request: Request, error: RequestValidationError) -> JSONResp
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+if Path(get_settings().web_dir).is_dir():
+    app.mount("/", StaticFiles(directory=get_settings().web_dir, html=True), name="web")

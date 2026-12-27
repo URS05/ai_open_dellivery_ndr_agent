@@ -133,11 +133,15 @@ def confirm(db: Session, tms: TMS, case: Case, today: date) -> str:
     kind, body = pending["kind"], pending["body"]
     if kind == "reattempt" and not deliverable(date.fromisoformat(body["date"]), today):
         return ask(case, "ask_date")
+    case.draft = {k: v for k, v in case.draft.items() if k != "pending"}
     try:
         shipment = run_operation(db, tms, case, kind, body)
-    except (TMSRejected, TMSUnavailable):
+    except (TMSRejected, TMSUnavailable) as error:
+        state = "rejected" if isinstance(error, TMSRejected) else "unknown"
+        case.draft = {**case.draft, "change": {**pending, "state": state}}
         case.status = "human_review"
         return say(case, "unavailable")
+    case.draft = {**case.draft, "change": {**pending, "state": "written"}}
     case.status, case.outcome = "resolved", OUTCOMES[kind]
     values = body if kind == "reattempt" else {}
     if kind == "payment-mode":
@@ -207,6 +211,8 @@ def decide(
         return None
     if "stop" in intents:
         return opt_out(db, tms, case)
+    if case.status == "human_takeover":
+        return None
     if case.status in ("resolved", "closed"):
         return say(case, "already_done")
     if "abuse" in intents:
@@ -273,6 +279,8 @@ def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: s
         awb=ndr["awb"],
         reason_code=ndr["reason_code"],
         contact_hash=contact_hash,
+        brand=ndr["brand"],
+        cod_amount=ndr["cod_amount"],
         tms_api_key=api_key,
         language=ndr["customer"].get("preferred_language") or "en",
         draft={"city": ndr["address"]["city"]},

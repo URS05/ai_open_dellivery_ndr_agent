@@ -16,4 +16,4 @@ COPY --from=web /web/dist web
 RUN useradd --system ndr
 USER ndr
 EXPOSE 8000
-CMD ["sh", "-c", ".venv/bin/alembic upgrade head && .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]
+CMD ["sh", "-c", ".venv/bin/alembic upgrade head && (.venv/bin/python -m app.worker &) && exec .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-access-log"]

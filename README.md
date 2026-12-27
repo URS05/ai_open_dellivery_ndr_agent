@@ -69,11 +69,11 @@ npm run dev
 
 ## Interface
 
-Tailwind CSS with shadcn/ui components, Recharts graphs and Motion animations. The number counter is adapted from [Animata](https://github.com/codse/animata) (MIT). Animations stop when the system asks for reduced motion.
+A control tower for the day, a three pane inbox for the conversations, and pages for insights, the team and system health. Built with Tailwind CSS, shadcn/ui components, Recharts and Motion. The number counter is adapted from [Animata](https://github.com/codse/animata) (MIT). Animations stop when the system asks for reduced motion.
 
-![Board](docs/screenshots/board.png)
+![Control tower](docs/screenshots/overview.png)
+![Inbox](docs/screenshots/inbox.png)
 ![Insights](docs/screenshots/insights.png)
-![Parcel](docs/screenshots/case.png)
 
 ## Hosting and testing
 
@@ -84,7 +84,7 @@ See [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/TESTING.md](docs/TESTING.md).
 | Path | Contents |
 |---|---|
 | `backend/app` | API, conversation rules, worker and TMS client |
-| `frontend/src` | Rescue board, parcel view and customer chat |
+| `frontend/src` | Control tower, inbox, desk pages and customer chat |
 | `backend/migrations` | Database migrations |
 | `backend/tests` | Unit, integration and contract tests |
 | `docs` | Architecture and decisions |

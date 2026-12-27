@@ -151,19 +151,17 @@ test("the desk signs in, takes over, replies and hands back", async ({ page, req
   await expect(page.getByRole("alert")).toBeVisible();
   await page.getByLabel("Password").fill(account.password);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Good/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Needs attention" })).toBeVisible();
   await accessible(page);
-  for (const [name, heading] of [
-    ["Insights", "Insights"],
-    ["Team", "Team"],
-    ["System", "System"],
-  ]) {
-    await page.getByRole("link", { name }).click();
-    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+  const desk = page.getByRole("navigation", { name: "Desk" });
+  for (const name of ["Inbox", "Insights", "Team", "System"]) {
+    await desk.getByRole("link", { name }).click();
+    await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
     await expect(page.getByRole("main").getByRole("region").first()).toBeVisible();
     await accessible(page);
   }
-  await page.goto(`/#/case/${id}`);
+  await page.goto(`/#/inbox/${id}`);
   await page.getByRole("button", { name: "Take over" }).click();
   await page.getByLabel("Reply to customer").fill("This is the desk.");
   await page.getByRole("button", { name: "Send" }).click();
@@ -199,8 +197,9 @@ test("a customer and the desk can work with only a keyboard", async ({ page, req
   await tabTo(page, "Password");
   await page.keyboard.type(account.password);
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: "Rescue board" })).toBeVisible();
-  await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Good/ })).toBeVisible();
+  await page.goto("/#/inbox");
+  await expect(page.getByRole("region", { name: "Parcels" })).toBeVisible();
   await tabTo(page, "Find a parcel");
   for (const [path, control] of [
     ["insights", "7 days"],

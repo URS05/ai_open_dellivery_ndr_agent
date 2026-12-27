@@ -21,8 +21,8 @@ Replies are short, plain and polite, in the customer's own language and script. 
 
 | Screen | axe scan | 320 pixel reflow | Manual keyboard | Screen reader |
 |---|---|---|---|---|
-| Rescue board | No violations | No sideways scroll | Not yet | Not yet |
-| Parcel view | No violations | No sideways scroll | Not yet | Not yet |
+| Control tower | No violations | No sideways scroll | Not yet | Not yet |
+| Inbox | No violations | No sideways scroll | Not yet | Not yet |
 | Customer chat | No violations | No sideways scroll | Not yet | Not yet |
 | Insights | No violations | No sideways scroll | Not yet | Not yet |
 | Team | No violations | No sideways scroll | Not yet | Not yet |

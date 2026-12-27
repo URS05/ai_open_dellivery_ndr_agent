@@ -22,7 +22,7 @@ def test_no_em_dashes():
     offenders = [
         str(path.relative_to(ROOT))
         for path in tracked()
-        if EM_DASH in path.read_text(errors="ignore")
+        if b"\0" not in path.read_bytes() and EM_DASH in path.read_text(errors="ignore")
     ]
     assert offenders == []
 

@@ -1,25 +1,28 @@
 @import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
 
 :root {
-  --background: #f6f5f2;
-  --foreground: #1c1b19;
+  --background: #f4f7f5;
+  --foreground: #0f1c17;
   --card: #ffffff;
-  --card-foreground: #1c1b19;
-  --primary: #1c1b19;
+  --card-foreground: #0f1c17;
+  --primary: #0f6b4f;
   --primary-foreground: #ffffff;
-  --secondary: #efede8;
-  --secondary-foreground: #1c1b19;
-  --muted: #efede8;
-  --muted-foreground: #5f5b53;
-  --accent: #fdeee4;
-  --accent-foreground: #1c1b19;
+  --secondary: #edf1ef;
+  --secondary-foreground: #0f1c17;
+  --muted: #edf1ef;
+  --muted-foreground: #4d5c55;
+  --accent: #e5f4ed;
+  --accent-foreground: #0f1c17;
   --destructive: #b42318;
-  --border: #e3e0d8;
-  --input: #8a857b;
-  --ring: #c2440a;
-  --signal: #b83d08;
-  --good: #1c6b40;
-  --wait: #7d5200;
+  --border: #e2e8e5;
+  --input: #7d8c85;
+  --ring: #0f6b4f;
+  --sidebar: #0c2219;
+  --signal: #a83c0c;
+  --good: #0d5c43;
+  --wait: #754c00;
+  --info: #1b4f9c;
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
@@ -28,6 +31,7 @@
 }
 
 @theme inline {
+  --font-sans: "Plus Jakarta Sans Variable", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -44,9 +48,11 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
   --color-signal: var(--signal);
   --color-good: var(--good);
   --color-wait: var(--wait);
+  --color-info: var(--info);
 }
 
 @layer base {
@@ -56,27 +62,30 @@
   body {
     background: var(--background);
     color: var(--foreground);
-    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
   }
   :focus-visible {
     outline: 3px solid var(--ring);
     outline-offset: 2px;
   }
-  select,
-  textarea {
+  header :focus-visible,
+  .bg-sidebar :focus-visible {
+    outline-color: #7ee0b5;
+  }
+  select {
     min-height: 2.75rem;
     min-width: 0;
     border: 1px solid var(--input);
-    border-radius: 0.5rem;
+    border-radius: 0.6rem;
     background: var(--card);
-    padding: 0 0.75rem;
+    padding: 0 0.6rem;
   }
 }
 
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(8px);
   }
 }
 

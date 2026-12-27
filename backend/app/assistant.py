@@ -22,6 +22,12 @@ PROMPT = (
     "The stop intent means they want no more messages. Reply with only JSON matching this schema: "
 )
 
+ADDRESS_HINT = re.compile(
+    r"\b(flat|house|h\.? ?no|plot|sector|block|floor|road|street|lane|nagar|colony|apartments?|"
+    r"villa|society|phase|gali|mohalla)\b",
+    re.IGNORECASE,
+)
+
 http = httpx.Client(timeout=6)
 log = logging.getLogger(__name__)
 
@@ -33,7 +39,7 @@ class Answer(BaseModel):
 
 
 def redact(text: str) -> str:
-    return re.sub(r"\d(?:[\s-]?\d){3,}", "#", text)
+    return re.sub(r"\d(?:[\s().-]{0,2}\d){3,}", "#", text)
 
 
 def instructions(today: date) -> str:
@@ -106,8 +112,12 @@ def understood(reading: Reading) -> bool:
     )
 
 
-def enrich(reading: Reading, text: str, reason_code: str, today: date) -> Reading:
-    private = reason_code == "ADDRESS_ISSUE" or reading.pincode or reading.landmark
+def enrich(
+    reading: Reading, text: str, reason_code: str, today: date, asking: bool = False
+) -> Reading:
+    numbered = re.search(r"\d", redact(reading.line1 or ""))
+    address = reading.pincode or reading.landmark or numbered or ADDRESS_HINT.search(text)
+    private = reason_code == "ADDRESS_ISSUE" or asking or address
     if private or understood(reading):
         return reading
     reading.asked_model = bool(providers())

@@ -3,7 +3,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import channels
@@ -11,7 +11,7 @@ from app.assistant import enrich
 from app.brands import policy
 from app.config import get_settings
 from app.db import Case, Event, Message, Operation, OptOut, now
-from app.language import Reading, read
+from app.language import Reading, affirms, read
 from app.security import digest
 from app.tms import TMS, TMSRejected, TMSUnavailable
 
@@ -42,8 +42,9 @@ def deliverable(day: date, today: date) -> bool:
     return today <= day <= today + timedelta(3) and day.weekday() != 6
 
 
-def say(case: Case, key: str, **values) -> str:
-    replies = REPLIES[case.language] | policy(case.brand).wording(case.language)
+def say(case: Case, key: str, language: str | None = None, **values) -> str:
+    language = language or case.language
+    replies = REPLIES[language] | policy(case.brand).wording(language)
     if "slot" in values:
         values["slot"] = replies[values["slot"]]
     if "date" in values:
@@ -74,9 +75,17 @@ def note(case: Case, kind: str, actor: str = "Agent") -> None:
     case.events.append(Event(kind=kind, actor=actor))
 
 
+def operation_key(case: Case, kind: str, body: dict, sequence: int) -> str:
+    payload = json.dumps([case.tenant, case.id, kind, body, sequence], sort_keys=True)
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 def run_operation(db: Session, tms: TMS, case: Case, kind: str, body: dict) -> dict:
-    payload = json.dumps([case.tenant, case.id, kind, body], sort_keys=True)
-    key = hashlib.sha256(payload.encode()).hexdigest()
+    done = select(func.count()).where(
+        Operation.case_id == case.id, Operation.status == "succeeded", Operation.kind != "opt-out"
+    )
+    sequence = 0 if kind == "opt-out" else db.scalar(done) or 0
+    key = operation_key(case, kind, body, sequence)
     operation = db.get(Operation, key)
     resume = operation is not None
     if not operation:
@@ -135,12 +144,21 @@ def propose(case: Case, kind: str, body: dict) -> str:
         note(case, f"proposed_{kind}")
     case.draft = {**case.draft, "pending": {"kind": kind, "body": body}}
     case.status = "awaiting_confirmation"
+    return confirmation(case, kind, body)
+
+
+def confirmation(case: Case, kind: str, body: dict, language: str | None = None) -> str:
     if kind == "reattempt":
-        return say(case, "confirm_reattempt", **body)
+        return say(case, "confirm_reattempt", language, **body)
     if kind == "address":
         address = ", ".join(body[field] for field in ADDRESS_FIELDS)
-        return say(case, "confirm_address", address=address)
-    return say(case, "confirm_rto" if kind == "rto" else "confirm_prepaid")
+        return say(case, "confirm_address", language, address=address)
+    return say(case, "confirm_rto" if kind == "rto" else "confirm_prepaid", language)
+
+
+def just_asked(case: Case, pending: dict) -> bool:
+    last = next((m.text for m in reversed(case.messages) if m.direction == "outbound"), None)
+    return any(last == confirmation(case, **pending, language=name) for name in REPLIES)
 
 
 def confirm(db: Session, tms: TMS, case: Case, today: date) -> str:
@@ -271,9 +289,10 @@ def decide(
         case.outcome = "no_promise"
         return say(case, "no_offer")
     pending = case.draft.get("pending")
-    changes = reading.day or reading.slot or reading.pincode or reading.line1
-    if pending and "yes" in intents and "no" not in intents and not changes:
-        return confirm(db, tms, case, today)
+    if pending and affirms(text):
+        if just_asked(case, pending):
+            return confirm(db, tms, case, today)
+        return propose(case, pending["kind"], pending["body"])
     if "refusal" in intents and not (reading.day and reading.slot):
         return propose(case, "rto", {"reason": "Customer declined the shipment"})
     if reply := collect_address(tms, case, reading, text):
@@ -300,7 +319,9 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
     today = today or today_ist()
     reading = read(text, today)
     if case.status in ("awaiting_customer", "awaiting_confirmation") and not opted_out(db, case):
-        reading = enrich(reading, text, case.reason_code, today)
+        asking = bool(case.draft.get("asking"))
+        reading = enrich(reading, text, case.reason_code, today, asking)
+    case.reminded_at = None
     case.model_reads += reading.asked_model
     if reading.wants:
         pick_language(case, reading.wants)
@@ -317,6 +338,20 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
         record(case, "outbound", reply)
     db.commit()
     return [reply] if reply else []
+
+
+def stop_while_busy(db: Session, case_id: str, text: str) -> list[str]:
+    case = db.get_one(Case, case_id)
+    if opted_out(db, case):
+        return []
+    reply = say(case, "opted_out")
+    db.add(OptOut(tenant=case.tenant, contact_hash=case.contact_hash))
+    db.add(Operation(key=operation_key(case, "opt-out", {}, 0), case_id=case.id, kind="opt-out"))
+    db.add(Message(case_id=case.id, direction="inbound", text=text))
+    db.add(Message(case_id=case.id, direction="outbound", text=reply))
+    db.add(Event(case_id=case.id, kind="opted_out"))
+    db.commit()
+    return [reply]
 
 
 def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: str) -> Case:

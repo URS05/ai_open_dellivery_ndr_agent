@@ -312,3 +312,19 @@ test("an operator gets no desk actions and can only take a case for themselves",
   expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: me.email });
   expect(screen.queryByRole("button", { name: "Run action" })).toBeNull();
 });
+
+test("a message that could not be sent stays in the box with a warning", async () => {
+  serve({ "GET /api/chat/c1": chat });
+  open("#/chat/c1");
+  const box = await screen.findByPlaceholderText("संदेश लिखें");
+  await userEvent.type(box, "kal{Enter}");
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect((box as HTMLInputElement).value).toBe("kal");
+});
+
+test("a case without a customer link offers no copy button", async () => {
+  serve({ "GET /api/ops/cases/c1": { ...detail, chat_token: null } });
+  open("#/case/c1");
+  await screen.findByRole("button", { name: "Take over" });
+  expect(screen.queryByRole("button", { name: "Copy customer chat link" })).toBeNull();
+});

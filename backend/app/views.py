@@ -4,8 +4,9 @@ from pydantic import BaseModel
 
 from app.brands import policy
 from app.conversation import REPLIES, opted_out
-from app.db import BOOKED, Case
+from app.db import BOOKED, Case, User
 from app.security import issue
+from app.users import RANK
 
 
 class MessageView(BaseModel):
@@ -38,7 +39,7 @@ class Detail(Summary):
     messages: list[MessageView]
     change: dict | None
     timeline: list[EventView]
-    chat_token: str
+    chat_token: str | None
 
 
 class ChatView(BaseModel):
@@ -86,13 +87,17 @@ def change(case: Case) -> dict | None:
     return None
 
 
-def detail(case: Case) -> Detail:
+def at_least_supervisor(user: User) -> bool:
+    return RANK[user.role] >= RANK["supervisor"]
+
+
+def detail(case: Case, user: User) -> Detail:
     return Detail(
         **summary(case).model_dump(),
         messages=messages(case),
         change=change(case),
         timeline=[EventView(kind=e.kind, actor=e.actor, at=e.at) for e in case.events],
-        chat_token=issue({"c": case.id}),
+        chat_token=issue({"c": case.id}) if at_least_supervisor(user) else None,
     )
 
 

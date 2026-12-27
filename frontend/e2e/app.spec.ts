@@ -202,4 +202,12 @@ test("a customer and the desk can work with only a keyboard", async ({ page, req
   await expect(page.getByRole("heading", { name: "Rescue board" })).toBeVisible();
   await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
   await tabTo(page, "Find a parcel");
+  for (const [path, control] of [
+    ["insights", "7 days"],
+    ["team", "Add person"],
+  ]) {
+    await page.goto(`/#/${path}`);
+    await expect(page.getByRole("button", { name: control })).toBeVisible();
+    await tabTo(page, control);
+  }
 });

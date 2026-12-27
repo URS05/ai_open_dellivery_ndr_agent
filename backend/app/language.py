@@ -12,7 +12,9 @@ def pattern(*words: str) -> re.Pattern:
 
 INTENTS = {
     "stop": pattern(
-        r"^\W*stop\b(?! wasting)",
+        r"^\W*(?:(?:please|pls|plz|ok|okay|bas|no|just|kindly)\W+)*stop\b(?! wasting| by)",
+        r"stop (karo|kar do|kijiye)",
+        "स्टॉप",
         "unsubscribe",
         r"(do not|don't|dont) (message|text|contact)",
         "stop (messaging|texting|sending)",
@@ -153,6 +155,15 @@ HINGLISH = pattern(
     "dopahar",
 )
 
+AGREEMENT = set(
+    "yes yeah yep yup ok okay sure correct confirm confirmed haan han haa ha theek thik sahi "
+    "हाँ हां सही ठीक ஆம் ஆமாம் சரி".split()
+)
+FILLERS = set(
+    "please pls plz book it do go ahead that that's thats is right fine thanks thank you ji hai "
+    "kar karo de dijiye जी है कर करो दें दीजिए".split()
+)
+
 NEGATED = re.compile(
     r"(do not|don't|dont|not to) (cancel|return)( it)?|(cancel|return|wapas) (mat|nahi)\b"
     r"|(कैंसल|रद्द) (मत|नहीं)"
@@ -239,6 +250,14 @@ def find_address(text: str) -> tuple[str | None, str | None]:
             parts.append(part)
     line1 = ", ".join(parts)
     return (line1 if re.search(r"\d", line1) else None), landmark
+
+
+def affirms(text: str) -> bool:
+    clean = normalise(text).lower()
+    words = [word.strip(".,!।-") for word in clean.split()]
+    words = [part for word in words for part in word.split(",") if part]
+    agreed = set(words) & AGREEMENT
+    return "?" not in clean and bool(agreed) and set(words) <= AGREEMENT | FILLERS
 
 
 def requested_language(text: str) -> str | None:

@@ -2,15 +2,18 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
-type Props = { label: string; send?: string; onSend: (text: string) => void };
+type Props = {
+  label: string;
+  send?: string;
+  onSend: (text: string) => Promise<boolean>;
+};
 
 export function Composer({ label, send = "Send", onSend }: Props) {
   const [text, setText] = useState("");
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
     if (!text.trim()) return;
-    onSend(text.trim());
-    setText("");
+    if (await onSend(text.trim())) setText("");
   }
   return (
     <form className="composer flex gap-2" onSubmit={submit}>

@@ -6,9 +6,9 @@ from pydantic import BaseModel
 from app import views
 from app.api import Db, Inbound, MakeTMS
 from app.config import get_settings
-from app.conversation import set_language, take_turn
+from app.conversation import set_language
 from app.db import Case
-from app.locking import locked
+from app.locking import answer, locked
 from app.security import read_token
 from app.users import throttle
 
@@ -39,9 +39,8 @@ def show(case_id: CaseId, db: Db) -> views.ChatView:
 @router.post("/{token}/messages")
 def send(case_id: CaseId, body: Inbound, db: Db, make_tms: MakeTMS) -> views.ChatView:
     throttle(f"chat:{case_id}", get_settings().chat_messages_per_minute)
-    with locked(db, case_id) as case:
-        take_turn(db, make_tms(case.tms_api_key), case, body.text)
-        return views.chat(db, case)
+    answer(db, make_tms, case_id, body.text)
+    return views.chat(db, db.get_one(Case, case_id, populate_existing=True))
 
 
 @router.post("/{token}/language")

@@ -24,7 +24,7 @@ export type Detail = Summary & {
   messages: Message[];
   change: Change | null;
   timeline?: { kind: string; actor?: string; at: string }[];
-  chat_token?: string;
+  chat_token?: string | null;
 };
 
 export type Numbers = {

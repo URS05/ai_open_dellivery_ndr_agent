@@ -27,7 +27,12 @@ Writes to the TMS were not load tested. They are capped by the TMS at 30 calls a
 | TMS unreachable, customer says yes | "We could not confirm your request yet" after 8 seconds, case sent to the desk, write marked unknown |
 | TMS unreachable, customer says STOP | Silenced at once, TMS update queued for retry |
 | Every model refuses | Each one tried in order, then the customer is asked to say it again |
+| TMS accepts no connection and never answers | The reply arrives within the budget and the case goes to the desk |
 | Database restarted | The app answered again without a restart |
+
+## Review
+
+An independent review of the whole application found confirmation, STOP, hand back, privacy and retry faults that the tests had missed. Each was reproduced as a failing test in `backend/tests/test_safety.py` and then fixed. The 300 sample conversations gave the same outcomes before and after.
 
 ## A/B
 

@@ -9,7 +9,7 @@ FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 WORKDIR /srv
 COPY backend/pyproject.toml backend/uv.lock ./
 RUN uv sync --frozen --no-dev
-COPY backend/alembic.ini ./
+COPY backend/alembic.ini backend/brands.example.json ./
 COPY backend/migrations migrations
 COPY backend/app app
 COPY --from=web /web/dist web

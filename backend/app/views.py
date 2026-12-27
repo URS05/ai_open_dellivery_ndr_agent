@@ -2,6 +2,7 @@ from datetime import datetime
 
 from pydantic import BaseModel
 
+from app.brands import policy
 from app.conversation import REPLIES, opted_out
 from app.db import BOOKED, Case
 
@@ -40,6 +41,7 @@ class ChatView(BaseModel):
     awb_tail: str
     brand: str
     language: str
+    languages: list[str]
     messages: list[MessageView]
     suggestions: list[str]
 
@@ -102,6 +104,7 @@ def chat(db, case: Case) -> ChatView:
         awb_tail=case.awb[-4:],
         brand=case.brand,
         language=case.language,
+        languages=policy(case.brand).languages,
         messages=messages(case),
         suggestions=REPLIES[case.language]["chips"][kind] if kind else [],
     )

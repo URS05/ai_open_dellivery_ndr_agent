@@ -40,6 +40,7 @@ export type ChatData = {
   awb_tail: string;
   brand: string;
   language: string;
+  languages?: string[];
   messages: Message[];
   suggestions: string[];
 };

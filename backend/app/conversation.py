@@ -7,6 +7,7 @@ from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.assistant import enrich
+from app.brands import policy
 from app.db import Case, Event, Message, Operation, OptOut, now
 from app.language import Reading, read
 from app.tms import TMS, TMSRejected, TMSUnavailable
@@ -123,6 +124,11 @@ def next_question(case: Case) -> str:
 
 
 def propose(case: Case, kind: str, body: dict) -> str:
+    if kind not in policy(case.brand).actions:
+        case.draft = {k: v for k, v in case.draft.items() if k != "pending"}
+        case.status = "human_review"
+        note(case, "handed_to_desk")
+        return say(case, "handoff")
     if case.draft.get("pending") != {"kind": kind, "body": body}:
         note(case, f"proposed_{kind}")
     case.draft = {**case.draft, "pending": {"kind": kind, "body": body}}
@@ -216,7 +222,8 @@ def current_question(case: Case) -> str:
 
 
 def pick_language(case: Case, language: str) -> None:
-    case.language, case.language_locked = language, True
+    if language in policy(case.brand).languages:
+        case.language, case.language_locked = language, True
 
 
 def set_language(db: Session, case: Case, language: str) -> None:
@@ -295,8 +302,8 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
     case.model_reads += reading.asked_model
     if reading.wants:
         pick_language(case, reading.wants)
-    elif not case.language_locked:
-        case.language = reading.language or case.language
+    elif not case.language_locked and reading.language in policy(case.brand).languages:
+        case.language = reading.language
     record(case, "inbound", text)
     db.commit()
     try:
@@ -329,8 +336,9 @@ def open_case(db: Session, tenant: str, api_key: str, ndr: dict, contact_hash: s
         draft={"city": ndr["address"]["city"]},
         model_reads=0,
     )
-    if case.language not in REPLIES:
-        case.language = "en"
+    languages = policy(case.brand).languages
+    if case.language not in languages:
+        case.language = languages[0]
     db.add(case)
     db.flush()
     if not opted_out(db, case):

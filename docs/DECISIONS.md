@@ -2,17 +2,16 @@
 
 | Decision | Reason | Revisit when |
 |---|---|---|
-| Rules based message reader | Works offline, costs nothing and sets a measured baseline | The language model reader is added behind the same function |
-| Rate limiter kept in process memory | One API process serves the pilot | A second process or worker shares a TMS key |
+| Rules read first, Gemini only when they find nothing | Keeps cost and data sharing low and stays usable without a key | Offline replay shows the model should read more |
+| `gemini-3.5-flash-lite` on the paid tier | Low cost, and free tier prompts may be used for training and human review | A cheaper or more accurate model is measured |
+| The model can never confirm | A write must follow an explicit customer yes read by rules | Never |
+| Rate limiter kept in process memory | The API and worker each limit themselves and both honour `Retry-After` | Combined traffic on one key is rejected often |
 | Reconcile by reading the shipment | The TMS has no operation status endpoint | It adds one |
 | TMS key stored encrypted per conversation | Later turns must write back and only the first request carries the key | Tenants are registered up front |
 | Turn lock held as a lease column | Works across processes on any database | Turns need queueing instead of rejection |
 
 ## Not built yet
 
-- Reminder after silence and handover to the desk
-- Background poller for new failed deliveries
-- Retrying a failed TMS opt out call. The customer is already suppressed locally
 - Operations console and customer chat page
 
 ## Measured baseline

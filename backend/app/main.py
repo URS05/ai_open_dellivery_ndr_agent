@@ -26,7 +26,7 @@ async def lifespan(app: FastAPI):
 
 
 brands.load()
-app = FastAPI(lifespan=lifespan, title="Dellivery NDR Rescue", version="0.1.0")
+app = FastAPI(lifespan=lifespan, title="Delivery Saathi", version="0.1.0")
 for module in (api, auth, desk, chat, hooks):
     app.include_router(module.router)
 

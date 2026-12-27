@@ -79,7 +79,7 @@ test("the board sorts parcels into lanes", async () => {
   });
   open("#/");
   const needsYou = await screen.findByRole("region", { name: /needs you/i });
-  expect(within(needsYou).getByText("0077")).toBeTruthy();
+  expect(await within(needsYou).findByText("0077")).toBeTruthy();
   expect(within(needsYou).queryByText("0042")).toBeNull();
 });
 

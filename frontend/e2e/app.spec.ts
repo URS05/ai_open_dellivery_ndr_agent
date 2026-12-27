@@ -174,3 +174,32 @@ test("the desk signs in, takes over, replies and hands back", async ({ page, req
   await openChat(page, chat);
   await expect(log(page)).toContainText("This is the desk.");
 });
+
+async function tabTo(page: Page, name: string) {
+  const target = page.getByRole("button", { name, exact: true }).or(page.getByLabel(name, { exact: true }));
+  for (let presses = 0; presses < 80; presses++) {
+    await page.keyboard.press("Tab");
+    if (await target.evaluate((node) => node === document.activeElement)) return;
+  }
+  throw new Error(`${name} cannot be reached with the keyboard`);
+}
+
+test("a customer and the desk can work with only a keyboard", async ({ page, request }) => {
+  const { chat } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await openChat(page, chat);
+  await tabTo(page, "Tomorrow evening");
+  await page.keyboard.press("Enter");
+  await expect(last(page)).toContainText("Should I book it?");
+  await tabTo(page, "Yes");
+  await page.keyboard.press("Enter");
+  await expect(last(page)).toContainText("Done. A new attempt is booked");
+  await page.goto("/");
+  await tabTo(page, "Email");
+  await page.keyboard.type(account.email);
+  await tabTo(page, "Password");
+  await page.keyboard.type(account.password);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "Rescue board" })).toBeVisible();
+  await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
+  await tabTo(page, "Find a parcel");
+});

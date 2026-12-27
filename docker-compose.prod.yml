@@ -1,0 +1,30 @@
+services:
+  db:
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+  api:
+    restart: unless-stopped
+    ports: !reset []
+    environment: &production
+      DATABASE_URL: postgresql+psycopg://ndr:${POSTGRES_PASSWORD:?}@db:5432/ndr
+      PUBLIC_URL: https://${APP_DOMAIN:?set APP_DOMAIN}
+      ENABLE_EVAL_API: ${ENABLE_EVAL_API:-false}
+  worker:
+    restart: unless-stopped
+    environment: *production
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    depends_on:
+      - api
+volumes:
+  caddy:

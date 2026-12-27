@@ -32,6 +32,8 @@ Charts are hidden from assistive technology. The same numbers are given as text:
 
 Each interface pull request must update this table.
 
+A browser test books a delivery, signs in and reaches the board filter using the keyboard alone. Other desk pages have not had a manual keyboard check.
+
 ## Reporting a barrier
 
 Open an issue with the label `accessibility`, the page, the assistive technology used and what happened.

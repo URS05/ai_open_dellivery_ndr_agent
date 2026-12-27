@@ -13,7 +13,7 @@ from app.auth import Person, person
 from app.brands import policy
 from app.config import get_settings
 from app.conversation import note, opted_out, record
-from app.db import BOOKED, Case, Event, Message, User
+from app.db import BOOKED, WITHOUT_SECRETS, Case, Event, Message, User
 from app.locking import locked
 from app.users import Me, Role, at_least
 from app.worker import deliver_case
@@ -27,7 +27,8 @@ NEEDS_DESK = Case.status.in_(("human_review", "human_takeover"))
 
 @router.get("/cases")
 def cases(db: Db) -> list[views.Summary]:
-    rows = db.scalars(select(Case).order_by(NEEDS_DESK.desc(), Case.created_at).limit(BOARD_LIMIT))
+    query = select(Case).options(*WITHOUT_SECRETS).order_by(NEEDS_DESK.desc(), Case.created_at)
+    rows = db.scalars(query.limit(BOARD_LIMIT))
     return [views.summary(case) for case in rows]
 
 

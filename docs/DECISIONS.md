@@ -11,12 +11,13 @@
 | Board that sorts by who has to act, not a chart dashboard | The desk job is to clear parcels before the courier run | The operations lead needs trends |
 | Plain CSS with a few tokens | Three screens do not need a component library | Shared controls multiply |
 | Screens poll every 3 seconds | Simpler than a server stream | Many desks watch at once |
+| A rescue counts only when the TMS reports `DELIVERED` | A booking is not a delivery | The sandbox never reports one, so the figure stays at zero there |
+| Model cost is calls multiplied by `MODEL_READ_COST_INR` | Free tiers bill nothing and token usage is not recorded | A paid plan is chosen |
 | Turn lock held as a lease column | Works across processes on any database | Turns need queueing instead of rejection |
 
 ## Not built yet
 
-- Named operators, roles and an audit timeline
-- Confirmed delivery tracking, resolution time and cost per rescue
+- Named operators and roles, so history shows the desk and not the person
 - Board paging beyond 500 parcels
 - Brand settings
 

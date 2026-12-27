@@ -139,3 +139,50 @@ test("the chat controls follow the chosen language", async () => {
   open("#/chat/c1");
   expect(await screen.findByRole("button", { name: "संदेश बंद करें" })).toBeTruthy();
 });
+
+const numbers = {
+  total: 8,
+  replied: 5,
+  booked: 3,
+  needs_desk: 1,
+  rescued: 2,
+  contacted_in_30_min: 6,
+  median_resolve_minutes: 42,
+  model_cost_per_booking_inr: 0.5,
+};
+
+test("the board shows rescues and cost", async () => {
+  serve({ "GET /api/ops/cases": [summary], "GET /api/ops/metrics": numbers });
+  open("#/");
+  const strip = await screen.findByRole("region", { name: "Numbers so far" });
+  expect(within(strip).getByText("Rescued")).toBeTruthy();
+  expect(within(strip).getByText("₹0.50")).toBeTruthy();
+});
+
+test("the board can be searched and filtered", async () => {
+  const other = { ...summary, id: "c2", awb_tail: "0077", language: "ta" };
+  serve({ "GET /api/ops/cases": [summary, other] });
+  open("#/");
+  await userEvent.type(await screen.findByLabelText("Find a parcel"), "77");
+  expect(screen.queryByText("0042")).toBeNull();
+  await userEvent.clear(screen.getByLabelText("Find a parcel"));
+  await userEvent.selectOptions(screen.getByLabelText("Language"), "hi");
+  expect(screen.queryByText("0077")).toBeNull();
+  expect(screen.getByText("0042")).toBeTruthy();
+});
+
+test("the parcel view shows its history and can close a taken case", async () => {
+  const taken = {
+    ...detail,
+    status: "human_takeover",
+    timeline: [{ kind: "taken_over", at: new Date().toISOString() }],
+  };
+  const fetch = serve({
+    "GET /api/ops/cases/c1": taken,
+    "POST /api/ops/cases/c1/close": taken,
+  });
+  open("#/case/c1");
+  expect(await screen.findByText("Desk took over")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "Close case" }));
+  expect(fetch.mock.calls.some(([path]) => path === "/api/ops/cases/c1/close")).toBe(true);
+});

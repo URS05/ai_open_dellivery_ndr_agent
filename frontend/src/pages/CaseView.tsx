@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { request, type Detail } from "../api";
 import { Composer } from "../components/Composer";
+import { History } from "../components/History";
 import { ShippingLabel } from "../components/ShippingLabel";
 import { SignIn } from "../components/SignIn";
 import { Transcript } from "../components/Transcript";
@@ -30,6 +31,11 @@ export function CaseView({ id }: { id: string }) {
           <button type="button" className="quiet" onClick={copyLink}>
             {copied ? "Link copied" : "Copy customer chat link"}
           </button>
+          {mine && (
+            <button type="button" className="quiet" onClick={() => act("close")}>
+              Close case
+            </button>
+          )}
           <button type="button" onClick={() => act(mine ? "resume" : "takeover")}>
             {mine ? "Hand back to the agent" : "Take over"}
           </button>
@@ -45,7 +51,10 @@ export function CaseView({ id }: { id: string }) {
             <p className="hint">The agent is replying. Take over to type.</p>
           )}
         </section>
-        <ShippingLabel parcel={data} />
+        <div>
+          <ShippingLabel parcel={data} />
+          <History events={data.timeline ?? []} />
+        </div>
       </div>
     </main>
   );

@@ -73,3 +73,28 @@ export const LANGUAGE_NAMES: Record<string, string> = {
   hi: "हिन्दी",
   ta: "தமிழ்",
 };
+
+const EVENTS: Record<string, string> = {
+  opened: "First message sent",
+  reminded: "Reminder sent",
+  handed_to_desk: "Handed to the desk",
+  taken_over: "Desk took over",
+  desk_replied: "Desk replied",
+  handed_back: "Handed back to the agent",
+  closed_by_desk: "Closed by the desk",
+  closed_politely: "Closed politely",
+  opted_out: "Customer opted out",
+  delivered: "Delivered",
+};
+
+const STEPS: Record<string, string> = {
+  proposed: "Asked to confirm",
+  written: "Written to TMS",
+  unknown: "Outcome unknown",
+  rejected: "TMS refused",
+};
+
+export function eventName(kind: string) {
+  const [step, ...action] = kind.split("_");
+  return EVENTS[kind] ?? `${STEPS[step] ?? step}: ${action.join(" ")}`;
+}

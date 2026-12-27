@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import channels
 from app.assistant import providers
 from app.conversation import IST
-from app.db import BOOKED, Case, Event, Message, Operation
+from app.db import BOOKED, WITHOUT_SECRETS, Case, Event, Message, Operation
 
 CLOSED = ("written_rto", "closed_politely", "closed_by_desk", "opted_out")
 BOOKINGS = ("written_reattempt", "written_address", "written_payment-mode")
@@ -59,7 +59,8 @@ def grouped(cases: list[Case], field: str) -> list[Group]:
 def report(db: Session, days: int, at: datetime) -> Report:
     first = at.astimezone(IST).date() - timedelta(days=days - 1)
     start = datetime.combine(first, datetime.min.time(), IST).astimezone(at.tzinfo)
-    cases = list(db.scalars(select(Case).where(Case.created_at >= start)))
+    recent = select(Case).options(*WITHOUT_SECRETS).where(Case.created_at >= start)
+    cases = list(db.scalars(recent))
     replied = set(db.scalars(select(Message.case_id).where(Message.direction == "inbound")))
     events = db.execute(
         select(Event.kind, Event.at).where(Event.at >= start, Event.kind.in_(BOOKINGS + CLOSED))

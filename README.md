@@ -75,6 +75,10 @@ Tailwind CSS with shadcn/ui components, Recharts graphs and Motion animations. T
 ![Insights](docs/screenshots/insights.png)
 ![Parcel](docs/screenshots/case.png)
 
+## Hosting and testing
+
+See [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/TESTING.md](docs/TESTING.md).
+
 ## Layout
 
 | Path | Contents |

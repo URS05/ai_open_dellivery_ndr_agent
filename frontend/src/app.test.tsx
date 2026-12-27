@@ -97,7 +97,7 @@ test("stopping messages asks once and sends STOP", async () => {
   const fetch = serve({ "GET /api/chat/c1": chat, "POST /api/chat/c1/messages": chat });
   vi.stubGlobal("confirm", () => true);
   open("#/chat/c1");
-  await userEvent.click(await screen.findByRole("button", { name: "Stop messages" }));
+  await userEvent.click(await screen.findByRole("button", { name: "संदेश बंद करें" }));
   expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ text: "STOP" }));
 });
 
@@ -123,4 +123,19 @@ test("the transcript is a live region that keeps its list", async () => {
   open("#/chat/c1");
   const log = await screen.findByRole("log", { name: "Conversation" });
   expect(within(log).getByRole("list")).toBeTruthy();
+});
+
+test("the customer can pick a language", async () => {
+  const english = { ...chat, language: "en", suggestions: ["Yes", "No"] };
+  const fetch = serve({ "GET /api/chat/c1": chat, "POST /api/chat/c1/language": english });
+  open("#/chat/c1");
+  await userEvent.selectOptions(await screen.findByRole("combobox"), "en");
+  expect(fetch.mock.calls.at(-1)?.[1]?.body).toBe(JSON.stringify({ language: "en" }));
+  expect(await screen.findByRole("button", { name: "Stop messages" })).toBeTruthy();
+});
+
+test("the chat controls follow the chosen language", async () => {
+  serve({ "GET /api/chat/c1": chat });
+  open("#/chat/c1");
+  expect(await screen.findByRole("button", { name: "संदेश बंद करें" })).toBeTruthy();
 });

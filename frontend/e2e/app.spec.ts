@@ -1,0 +1,151 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+
+const TMS = process.env.TMS_BASE_URL ?? "https://d2fx6o52qv8n2b.cloudfront.net";
+const desk = process.env.OPS_TOKEN!;
+let key: string;
+let events: { awb: string; reason_code: string; customer: { phone: string } }[] = [];
+const used = new Set<string>();
+
+async function tms(request: APIRequestContext, method: "get" | "post", path: string, data?: object) {
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const headers = key ? { authorization: `Bearer ${key}` } : undefined;
+    const response = await request[method](TMS + path, { headers, data });
+    if (response.ok()) return response.json();
+    await new Promise((done) => setTimeout(done, 2000));
+  }
+  throw new Error(`TMS kept failing on ${path}`);
+}
+
+test.beforeAll(async ({ playwright }) => {
+  const request = await playwright.request.newContext();
+  key = (await tms(request, "post", "/v1/sandbox/tenants", { name: "ndr-e2e" })).api_key;
+  events = (await tms(request, "get", "/v1/ndr?status=open&page=1&per_page=50")).data;
+});
+
+async function start(request: APIRequestContext, reason: string) {
+  const event = events.find((e) => e.reason_code === reason && !used.has(e.customer.phone))!;
+  used.add(event.customer.phone);
+  const response = await request.post("/api/eval/conversations", {
+    data: { awb: event.awb, tms_api_key: key },
+  });
+  expect(response.ok()).toBeTruthy();
+  return { id: (await response.json()).conversation_id as string, awb: event.awb };
+}
+
+const log = (page: Page) => page.getByRole("log");
+const last = (page: Page) => log(page).locator("li.bubble").last();
+
+async function openChat(page: Page, id: string) {
+  await page.goto(`/#/chat/${id}`);
+  await expect(last(page)).toBeVisible();
+}
+
+async function say(page: Page, text: string, reply: RegExp) {
+  await page.locator(".composer input").fill(text);
+  await page.locator(".composer button").click();
+  await expect(last(page)).toContainText(reply);
+}
+
+async function accessible(page: Page) {
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations.map((v) => v.id)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 700 });
+  const overflow = () => document.documentElement.scrollWidth - window.innerWidth;
+  expect(await page.evaluate(overflow)).toBeLessThanOrEqual(0);
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
+test("an English speaker stays in English and gets a new delivery booked", async ({
+  page,
+  request,
+}) => {
+  const { id, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await openChat(page, id);
+  await say(page, "do you deliver on sunday?", /only help with this delivery|Which/);
+  await say(page, "I can do tomorrow evening", /Should I book it\?/);
+  await say(page, "tomorrow evening", /Should I book it\?/);
+  await page.getByRole("button", { name: "Yes" }).click();
+  await expect(last(page)).toContainText("Done. A new attempt is booked");
+  const shipment = await tms(request, "get", `/v1/shipments/${awb}`);
+  expect(shipment.status).toBe("REATTEMPT_SCHEDULED");
+  await accessible(page);
+});
+
+test("the customer can switch language from the menu and by asking", async ({ page, request }) => {
+  const { id } = await start(request, "FUTURE_DELIVERY_REQUESTED");
+  await openChat(page, id);
+  await page.getByRole("combobox").selectOption("hi");
+  await expect(last(page)).toContainText("नमस्ते");
+  await expect(page.getByRole("button", { name: "संदेश बंद करें" })).toBeVisible();
+  await page.getByRole("combobox").selectOption("ta");
+  await expect(last(page)).toContainText("வணக்கம்");
+  await say(page, "english please", /Which day and time suits you/);
+  await expect(page.getByRole("button", { name: "Stop messages" })).toBeVisible();
+  await page.getByRole("combobox").selectOption("hinglish");
+  await say(page, "I can do tomorrow evening", /Book kar doon/);
+});
+
+test("an address is corrected after the pincode is checked", async ({ page, request }) => {
+  const { id, awb } = await start(request, "ADDRESS_ISSUE");
+  await openChat(page, id);
+  await say(page, "Flat 3, Park Road, near SBI ATM, pincode 999999", /cannot deliver to that/);
+  await say(page, "pincode 560038", /Should I update it\?/);
+  await say(page, "yes", /Your address is updated/);
+  const shipment = await tms(request, "get", `/v1/shipments/${awb}`);
+  expect(shipment.address.pincode).toBe("560038");
+});
+
+test("cash not ready becomes an online payment link", async ({ page, request }) => {
+  const { id } = await start(request, "COD_NOT_READY");
+  await openChat(page, id);
+  await say(page, "give me a discount", /cannot offer discounts/);
+  await page.getByRole("button", { name: "Pay online" }).click();
+  await expect(last(page)).toContainText("Should I create a secure link");
+  await say(page, "yes", /Pay using this secure link/);
+  await expect(last(page).getByRole("link")).toBeVisible();
+});
+
+test("a refusal is confirmed before the parcel is returned", async ({ page, request }) => {
+  const { id, awb } = await start(request, "CUSTOMER_REFUSED");
+  await openChat(page, id);
+  await say(page, "do not cancel it", /Which day|did not understand/);
+  await say(page, "I never ordered this", /return this parcel/);
+  await say(page, "yes", /returned to the seller/);
+  expect((await tms(request, "get", `/v1/shipments/${awb}`)).status).toBe("RTO_CONFIRMED");
+});
+
+test("stop messages silences the conversation", async ({ page, request }) => {
+  const { id, awb } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await openChat(page, id);
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "Stop messages" }).click();
+  await expect(last(page)).toContainText("will not get any more messages");
+  const before = await log(page).locator("li.bubble").count();
+  await page.locator(".composer input").fill("hello");
+  await page.locator(".composer button").click();
+  await expect(log(page).locator("li.bubble")).toHaveCount(before + 1);
+  expect((await tms(request, "get", `/v1/shipments/${awb}`)).opted_out).toBe(true);
+});
+
+test("the desk signs in, takes over, replies and hands back", async ({ page, request }) => {
+  const { id } = await start(request, "CUSTOMER_NOT_REACHABLE");
+  await page.goto("/");
+  await page.getByLabel("Desk token").fill("wrong");
+  await page.getByRole("button", { name: "Open the board" }).click();
+  await expect(page.getByLabel("Desk token")).toBeVisible();
+  await page.getByLabel("Desk token").fill(desk);
+  await page.getByRole("button", { name: "Open the board" }).click();
+  await expect(page.getByRole("region", { name: /talking/i })).toBeVisible();
+  await accessible(page);
+  await page.goto(`/#/case/${id}`);
+  await page.getByRole("button", { name: "Take over" }).click();
+  await page.getByLabel("Reply to customer").fill("This is the desk.");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(last(page)).toContainText("This is the desk.");
+  await accessible(page);
+  await page.getByRole("button", { name: "Hand back to the agent" }).click();
+  await expect(page.getByRole("button", { name: "Take over" })).toBeVisible();
+  await openChat(page, id);
+  await expect(log(page)).toContainText("This is the desk.");
+});

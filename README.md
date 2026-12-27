@@ -42,8 +42,11 @@ uv run python -m app.evaluate
 cd ../frontend
 npm install
 npm test
+npm run e2e
 npm run dev
 ```
+
+`npm run e2e` drives the running app in Chrome against the TMS sandbox and reads `OPS_TOKEN` from `.env`.
 
 ## Layout
 

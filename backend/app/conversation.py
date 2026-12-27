@@ -194,6 +194,29 @@ def collect_schedule(case: Case, reading: Reading, today: date) -> str | None:
     return propose(case, "reattempt", {"date": day, "slot": slot})
 
 
+def current_question(case: Case) -> str:
+    if case.status in ("resolved", "closed"):
+        return say(case, "already_done")
+    if case.status == "human_review":
+        return say(case, "handoff")
+    if pending := case.draft.get("pending"):
+        return propose(case, pending["kind"], pending["body"])
+    if asking := case.draft.get("asking"):
+        return say(case, f"ask_{asking}")
+    return say(case, "ask_slot" if case.draft.get("date") else f"open_{case.reason_code}")
+
+
+def pick_language(case: Case, language: str) -> None:
+    case.language, case.language_locked = language, True
+
+
+def set_language(db: Session, case: Case, language: str) -> None:
+    pick_language(case, language)
+    if case.status != "human_takeover" and not opted_out(db, case):
+        record(case, "outbound", current_question(case))
+    db.commit()
+
+
 def clarify(case: Case) -> str:
     unclear = case.draft.get("unclear", 0) + 1
     case.draft = {**case.draft, "unclear": unclear}
@@ -213,6 +236,8 @@ def decide(
         return opt_out(db, tms, case)
     if case.status == "human_takeover":
         return None
+    if reading.wants and not (intents or reading.day or reading.slot):
+        return current_question(case)
     if case.status in ("resolved", "closed"):
         return say(case, "already_done")
     if "abuse" in intents:
@@ -254,7 +279,10 @@ def take_turn(db: Session, tms: TMS, case: Case, text: str, today: date | None =
     reading = read(text, today)
     if case.status in ("awaiting_customer", "awaiting_confirmation") and not opted_out(db, case):
         reading = enrich(reading, text, case.reason_code, today)
-    case.language = reading.language or case.language
+    if reading.wants:
+        pick_language(case, reading.wants)
+    elif not case.language_locked:
+        case.language = reading.language or case.language
     record(case, "inbound", text)
     db.commit()
     try:

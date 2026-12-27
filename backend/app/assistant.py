@@ -94,7 +94,16 @@ def ask_model(text: str, today: date) -> Answer | None:
 
 
 def understood(reading: Reading) -> bool:
-    return any((reading.intents, reading.day, reading.slot, reading.pincode, reading.landmark))
+    return any(
+        (
+            reading.intents,
+            reading.day,
+            reading.slot,
+            reading.pincode,
+            reading.landmark,
+            reading.wants,
+        )
+    )
 
 
 def enrich(reading: Reading, text: str, reason_code: str, today: date) -> Reading:

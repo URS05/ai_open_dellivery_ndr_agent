@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from "react";
 
-type Props = { label: string; onSend: (text: string) => void };
+type Props = { label: string; send?: string; onSend: (text: string) => void };
 
-export function Composer({ label, onSend }: Props) {
+export function Composer({ label, send = "Send", onSend }: Props) {
   const [text, setText] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -19,7 +19,7 @@ export function Composer({ label, onSend }: Props) {
         maxLength={2000}
         onChange={(event) => setText(event.target.value)}
       />
-      <button type="submit">Send</button>
+      <button type="submit">{send}</button>
     </form>
   );
 }

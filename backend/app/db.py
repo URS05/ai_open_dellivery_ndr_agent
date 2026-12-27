@@ -42,6 +42,7 @@ class Case(Base):
     contact_hash: Mapped[str] = mapped_column(String(64), index=True)
     tms_api_key: Mapped[str] = mapped_column(Encrypted)
     language: Mapped[str] = mapped_column(String(8), default="en")
+    language_locked: Mapped[bool] = mapped_column(default=False)
     status: Mapped[str] = mapped_column(String(24), default="awaiting_customer", index=True)
     outcome: Mapped[str | None] = mapped_column(String(24))
     draft: Mapped[dict] = mapped_column(Encrypted, default=dict)

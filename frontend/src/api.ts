@@ -40,14 +40,13 @@ export const token = {
   save: (value: string) => sessionStorage.setItem("desk-token", value),
 };
 
-export async function request<T>(path: string, text?: string, method = "GET"): Promise<T> {
+export async function request<T>(path: string, body?: object, method = "GET"): Promise<T> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (path.startsWith("/api/ops")) headers.set("Authorization", `Bearer ${token.read()}`);
-  const body = text === undefined ? undefined : JSON.stringify({ text });
   const response = await fetch(path, {
     method: body ? "POST" : method,
     headers,
-    body,
+    body: body && JSON.stringify(body),
   });
   if (!response.ok) throw new ApiError(response.status);
   return response.json() as Promise<T>;

@@ -22,7 +22,7 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--signal); outline-offset: 2px; }
 
-button, input {
+button, input, select {
   font: inherit;
   min-height: 44px;
   border-radius: 10px;
@@ -31,7 +31,7 @@ button, input {
 }
 button { background: var(--ink); color: var(--card); cursor: pointer; }
 button.quiet { background: transparent; color: var(--ink); }
-input { background: var(--card); color: var(--ink); min-width: 0; }
+input, select { background: var(--card); color: var(--ink); min-width: 0; }
 
 .top {
   display: flex;
@@ -183,6 +183,7 @@ input { background: var(--card); color: var(--ink); min-width: 0; }
   padding-bottom: 0.75rem;
 }
 .phone h1 { font-size: 1.15rem; }
+.phone .stop { align-self: flex-end; }
 .phone header p { margin: 0; color: var(--soft); font-size: 0.875rem; }
 .phone .scroll { flex: 1; overflow-y: auto; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; }

@@ -58,3 +58,11 @@ def test_polling_opens_each_failed_delivery_once(sandbox, sessions, make_tms):
         cases = db.scalars(select(Case)).all()
         assert len(cases) == 3
         assert all(len(case.messages) == 1 for case in cases)
+
+
+def test_reminder_does_not_ask_for_a_day_when_waiting_for_yes(chat, sessions):
+    send = chat(reason="COD_NOT_READY")
+    send("I will pay online")
+    with sessions() as db:
+        worker.follow_up(db, later(61))
+    assert "day" not in messages(sessions, send.id)[-1]

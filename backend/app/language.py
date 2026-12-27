@@ -131,22 +131,39 @@ HINGLISH = pattern(
     "kal",
     "parso",
     "karo",
+    "karna",
     "kar",
     "mera",
-    "main",
     "mujhe",
-    "pe",
     "tha",
     "chahiye",
     "bhej",
-    "doh?",
+    "bhejo",
     "kyun",
     "kya",
     "lunga",
     "aaj",
     "subah",
     "shaam",
+    "ghar",
+    "aana",
+    "abhi",
+    "wapas",
+    "mat",
+    "dopahar",
 )
+
+NEGATED = re.compile(
+    r"(do not|don't|dont|not to) (cancel|return)( it)?|(cancel|return|wapas) (mat|nahi)\b"
+    r"|(कैंसल|रद्द) (मत|नहीं)"
+)
+
+LANGUAGE_REQUESTS = {
+    "en": pattern("english", "अंग्रेज़ी", "ஆங்கிலம்"),
+    "hinglish": pattern("hinglish"),
+    "hi": pattern("hindi", "हिंदी", "हिन्दी"),
+    "ta": pattern("tamil", "தமிழ்"),
+}
 
 LANDMARK = re.compile(
     r"(?:\bnear\b|\bopposite\b|\bbehind\b|\bnext to\b|landmark\s*(?:is|:)?)\s*(?P<after>[^,.।]+)"
@@ -172,6 +189,7 @@ class Reading:
     line1: str | None
     landmark: str | None
     question: bool
+    wants: str | None
 
 
 def normalise(text: str) -> str:
@@ -216,18 +234,28 @@ def find_address(text: str) -> tuple[str | None, str | None]:
     return (line1 if re.search(r"\d", line1) else None), landmark
 
 
+def requested_language(text: str) -> str | None:
+    if len(text.split()) > 6 or re.search(r"\d", text):
+        return None
+    return next((name for name, words in LANGUAGE_REQUESTS.items() if words.search(text)), None)
+
+
 def read(text: str, today: date) -> Reading:
     clean = normalise(text)
     lower = clean.lower()
     pincode = PINCODE.search(clean)
     line1, landmark = find_address(clean)
+    intents = {name for name, words in INTENTS.items() if words.search(lower)}
+    if not INTENTS["refusal"].search(NEGATED.sub("", lower)):
+        intents.discard("refusal")
     return Reading(
         language=detect_language(clean),
-        intents={name for name, words in INTENTS.items() if words.search(lower)},
+        intents=intents,
         day=find_day(lower, today),
         slot=next((s for s, words in SLOT_WORDS.items() if words.search(lower)), None),
         pincode=pincode[0] if pincode else None,
         line1=line1,
         landmark=landmark,
         question=clean.endswith("?"),
+        wants=requested_language(lower),
     )

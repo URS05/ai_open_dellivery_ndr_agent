@@ -16,7 +16,7 @@ export function CaseView({ id }: { id: string }) {
   }
   const mine = data.status === "human_takeover";
   const act = (action: string, text?: string) =>
-    run(() => request<Detail>(`${path}/${action}`, text, "POST"));
+    run(() => request<Detail>(`${path}/${action}`, text ? { text } : undefined, "POST"));
   async function copyLink() {
     await navigator.clipboard.writeText(`${window.location.origin}/#/chat/${id}`);
     setCopied(true);

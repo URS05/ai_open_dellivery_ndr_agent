@@ -10,7 +10,7 @@ export function Transcript({ messages, language, mine }: Props) {
     end.current?.scrollIntoView?.({ block: "nearest" });
   }, [messages.length]);
   return (
-    <div className="scroll" role="log" aria-label="Conversation">
+    <div className="scroll" role="log" aria-label="Conversation" tabIndex={0}>
       <ol className="transcript">
         {messages.map((message, index) => (
           <li key={index} className={message.direction === mine ? "bubble mine" : "bubble"}>

@@ -67,6 +67,14 @@ npm run dev
 
 `npm run e2e` drives the running app in Chrome against the TMS sandbox and reads the admin account from `.env`.
 
+## Interface
+
+Tailwind CSS with shadcn/ui components, Recharts graphs and Motion animations. The number counter is adapted from [Animata](https://github.com/codse/animata) (MIT). Animations stop when the system asks for reduced motion.
+
+![Board](docs/screenshots/board.png)
+![Insights](docs/screenshots/insights.png)
+![Parcel](docs/screenshots/case.png)
+
 ## Layout
 
 | Path | Contents |

@@ -25,10 +25,13 @@ const chat = {
   suggestions: ["हाँ", "नहीं"],
 };
 
-function serve(routes: Record<string, unknown>) {
+const me = { email: "asha@test.in", name: "Asha Admin", role: "admin" };
+
+function serve(extra: Record<string, unknown>) {
+  const routes: Record<string, unknown> = { "GET /api/ops/me": me, ...extra };
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     const key = `${init?.method ?? "GET"} ${path}`;
-    return key in routes
+    return routes[key] !== undefined
       ? new Response(JSON.stringify(routes[key]))
       : new Response("{}", { status: 401 });
   });
@@ -48,7 +51,7 @@ afterEach(() => {
 });
 
 test("the desk asks people to sign in with their own account", async () => {
-  const fetch = serve({ "POST /api/auth/login": { token: "t1" } });
+  const fetch = serve({ "POST /api/auth/login": { token: "t1" }, "GET /api/ops/me": undefined });
   open("#/");
   await userEvent.type(await screen.findByLabelText("Email"), "asha@test.in");
   await userEvent.type(screen.getByLabelText("Password"), "secret-password");
@@ -76,7 +79,7 @@ test("the board sorts parcels into lanes", async () => {
   });
   open("#/");
   const needsYou = await screen.findByRole("region", { name: /needs you/i });
-  expect(within(needsYou).getByText("0077")).toBeTruthy();
+  expect(await within(needsYou).findByText("0077")).toBeTruthy();
   expect(within(needsYou).queryByText("0042")).toBeNull();
 });
 
@@ -166,6 +169,7 @@ const numbers = {
   contacted_in_30_min: 6,
   median_resolve_minutes: 42,
   cost_per_booking_inr: 0.5,
+  cost_per_rescue_inr: 0.75,
 };
 
 test("the board shows rescues and cost", async () => {
@@ -202,4 +206,109 @@ test("the parcel view shows its history and can close a taken case", async () =>
   expect(await screen.findByText("Desk took over")).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Close case" }));
   expect(fetch.mock.calls.some(([path]) => path === "/api/ops/cases/c1/close")).toBe(true);
+});
+
+const report = {
+  funnel: { opened: 10, replied: 6, booked: 4, delivered: 1 },
+  daily: [{ day: "2026-12-27", opened: 10, booked: 4, closed: 2 }],
+  reasons: [{ name: "ADDRESS_ISSUE", total: 10, booked: 4 }],
+  languages: [{ name: "ta", total: 10, booked: 4 }],
+  variants: [
+    { name: "A", total: 4, booked: 1 },
+    { name: "B", total: 4, booked: 3 },
+  ],
+};
+
+test("the sidebar leads to every desk page and signs out", async () => {
+  sessionStorage.setItem("desk-token", "t1");
+  serve({ "GET /api/ops/cases": [summary] });
+  open("#/");
+  const nav = await screen.findByRole("navigation", { name: "Desk" });
+  for (const name of ["Board", "Insights", "Team", "System"]) {
+    expect(within(nav).getByRole("link", { name })).toBeTruthy();
+  }
+  await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  expect(sessionStorage.getItem("desk-token")).toBe("");
+});
+
+test("an open parcel shows how long is left before it is late", async () => {
+  const opened_at = new Date(Date.now() - 90 * 60 * 1000).toISOString();
+  serve({ "GET /api/ops/cases": [{ ...summary, opened_at }] });
+  open("#/");
+  expect(await screen.findByText("30 min left")).toBeTruthy();
+});
+
+test("insights show the funnel, the trend as a table and the openings compared", async () => {
+  const fetch = serve({
+    "GET /api/ops/analytics?days=30": report,
+    "GET /api/ops/analytics?days=7": report,
+  });
+  open("#/insights");
+  const funnel = await screen.findByRole("region", { name: "Funnel" });
+  expect(within(funnel).getByText("60%")).toBeTruthy();
+  const trend = screen.getByRole("region", { name: "Day by day" });
+  expect(within(trend).getByRole("table")).toBeTruthy();
+  const openings = screen.getByRole("region", { name: "Opening messages" });
+  expect(within(openings).getByText("75%")).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "7 days" }));
+  expect(fetch.mock.calls.some(([path]) => path === "/api/ops/analytics?days=7")).toBe(true);
+});
+
+test("an admin can add a colleague", async () => {
+  const fetch = serve({ "GET /api/ops/users": [me], "POST /api/ops/users": me });
+  open("#/team");
+  await userEvent.type(await screen.findByLabelText("Name"), "Ravi");
+  await userEvent.type(screen.getByLabelText("Email"), "ravi@test.in");
+  await userEvent.type(screen.getByLabelText("Password"), "a-long-password");
+  await userEvent.selectOptions(screen.getByLabelText("Role"), "supervisor");
+  await userEvent.click(screen.getByRole("button", { name: "Add person" }));
+  const sent = fetch.mock.calls.find(([, init]) => init?.method === "POST");
+  expect(JSON.parse(String(sent?.[1]?.body)).role).toBe("supervisor");
+});
+
+test("the system page says what needs attention", async () => {
+  serve({
+    "GET /api/ops/health": {
+      channel: "web",
+      model_providers: [],
+      unknown_writes: 2,
+      failed_writes: 0,
+      pending_opt_outs: 0,
+      unsent_messages: 0,
+      last_case_at: null,
+    },
+  });
+  open("#/system");
+  expect(await screen.findByText("2 need checking")).toBeTruthy();
+});
+
+test("a supervisor books a delivery from the desk", async () => {
+  const taken = { ...detail, status: "human_takeover" };
+  const fetch = serve({
+    "GET /api/ops/cases/c1": taken,
+    "POST /api/ops/cases/c1/action": taken,
+    "GET /api/ops/users": [me],
+  });
+  open("#/case/c1");
+  await userEvent.type(await screen.findByLabelText("Delivery day"), "2026-12-28");
+  await userEvent.click(screen.getByRole("button", { name: "Run action" }));
+  const sent = fetch.mock.calls.find(([path]) => path === "/api/ops/cases/c1/action");
+  expect(JSON.parse(String(sent?.[1]?.body))).toEqual({
+    kind: "reattempt",
+    date: "2026-12-28",
+    slot: "morning",
+  });
+});
+
+test("an operator gets no desk actions and can only take a case for themselves", async () => {
+  const fetch = serve({
+    "GET /api/ops/me": { ...me, role: "operator" },
+    "GET /api/ops/cases/c1": { ...detail, status: "human_takeover" },
+    "POST /api/ops/cases/c1/assign": detail,
+  });
+  open("#/case/c1");
+  await userEvent.click(await screen.findByRole("button", { name: "Assign to me" }));
+  const sent = fetch.mock.calls.find(([path]) => path === "/api/ops/cases/c1/assign");
+  expect(JSON.parse(String(sent?.[1]?.body))).toEqual({ email: me.email });
+  expect(screen.queryByRole("button", { name: "Run action" })).toBeNull();
 });

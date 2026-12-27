@@ -13,6 +13,7 @@ export default defineConfig({
   expect: { timeout: 45_000 },
   workers: 1,
   use: {
+    contextOptions: { reducedMotion: "reduce" },
     baseURL: process.env.APP_URL ?? "http://localhost:8000",
     channel: "chrome",
     screenshot: "only-on-failure",
